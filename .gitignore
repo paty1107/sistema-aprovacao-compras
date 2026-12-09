@@ -1,0 +1,19 @@
+node_modules/
+dist/
+build/
+.next/
+coverage/
+*.log
+
+.env
+.env.local
+!.env.example
+
+# anexos de solicitação em desenvolvimento (volume Docker)
+api/uploads/
+
+# gerado pelo Prisma
+api/prisma/*.db
+
+.DS_Store
+Thumbs.db
