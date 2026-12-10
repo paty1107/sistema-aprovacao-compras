@@ -9,11 +9,19 @@ export interface CriarCotacaoInput {
   criadoPorId: string;
 }
 
+export interface AtualizarCotacaoInput {
+  fornecedor?: string;
+  valorTotal?: number;
+  prazoEntregaDias?: number;
+  observacao?: string;
+}
+
 export interface CotacaoRepository {
   listar(solicitacaoId: string): Promise<unknown[]>;
   criar(input: CriarCotacaoInput): Promise<unknown>;
   buscarPorId(id: string): Promise<{ id: string; solicitacaoId: string; selecionada: boolean } | null>;
   selecionar(solicitacaoId: string, cotacaoId: string): Promise<unknown>;
+  atualizar(cotacaoId: string, dados: AtualizarCotacaoInput): Promise<unknown>;
 }
 
 export function criarCotacaoRepository(prisma: PrismaClient): CotacaoRepository {
@@ -35,6 +43,14 @@ export function criarCotacaoRepository(prisma: PrismaClient): CotacaoRepository 
 
     buscarPorId(id) {
       return prisma.cotacao.findUnique({ where: { id }, select: { id: true, solicitacaoId: true, selecionada: true } });
+    },
+
+    atualizar(cotacaoId, dados) {
+      return prisma.cotacao.update({
+        where: { id: cotacaoId },
+        data: dados,
+        include: { criadoPor: { select: { id: true, nome: true } } },
+      });
     },
 
     async selecionar(solicitacaoId, cotacaoId) {

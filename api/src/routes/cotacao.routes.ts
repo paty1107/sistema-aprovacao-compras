@@ -11,6 +11,7 @@ export function criarCotacaoRoutes(service: CotacaoService): Router {
 
   router.get('/', (req, res, next) => void ctrl.listar(req, res, next));
   router.post('/', (req, res, next) => void ctrl.criar(req, res, next));
+  router.patch('/:cotacaoId', (req, res, next) => void ctrl.atualizar(req, res, next));
   router.patch('/:cotacaoId/selecionar', (req, res, next) => void ctrl.selecionar(req, res, next));
 
   return router;

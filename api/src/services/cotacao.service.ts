@@ -1,5 +1,5 @@
 import { AppError } from '../errors/app-error.js';
-import type { CotacaoRepository } from '../repositories/cotacao.repository.js';
+import type { AtualizarCotacaoInput, CotacaoRepository } from '../repositories/cotacao.repository.js';
 import type { SolicitacaoRepository } from '../repositories/solicitacao.repository.js';
 import type { UsuarioReq } from './solicitacao.service.js';
 
@@ -13,7 +13,12 @@ export interface CriarCotacaoInput {
 export interface CotacaoService {
   listar(solicitacaoId: string): Promise<unknown[]>;
   criar(solicitacaoId: string, dados: CriarCotacaoInput, usuario: UsuarioReq): Promise<unknown>;
+  atualizar(solicitacaoId: string, cotacaoId: string, dados: AtualizarCotacaoInput, usuario: UsuarioReq): Promise<unknown>;
   selecionar(solicitacaoId: string, cotacaoId: string, usuario: UsuarioReq): Promise<unknown>;
+}
+
+function apenasCompras(usuario: UsuarioReq, mensagem: string): void {
+  if (usuario.perfil !== 'COMPRAS') throw new AppError(403, mensagem, 'ACESSO_NEGADO');
 }
 
 export function criarCotacaoService(
@@ -27,28 +32,36 @@ export function criarCotacaoService(
     return sol;
   }
 
+  async function buscarCotacaoOuErro(solicitacaoId: string, cotacaoId: string) {
+    const cotacao = await cotacaoRepo.buscarPorId(cotacaoId);
+    if (!cotacao || cotacao.solicitacaoId !== solicitacaoId) {
+      throw new AppError(404, 'Cotação não encontrada', 'NAO_ENCONTRADO');
+    }
+    return cotacao;
+  }
+
   return {
     listar(solicitacaoId) {
       return cotacaoRepo.listar(solicitacaoId);
     },
 
     async criar(solicitacaoId, dados, usuario) {
-      if (usuario.perfil !== 'COMPRAS' && usuario.perfil !== 'ADMIN') {
-        throw new AppError(403, 'Apenas COMPRAS pode registrar cotações', 'ACESSO_NEGADO');
-      }
+      apenasCompras(usuario, 'Apenas COMPRAS pode registrar cotações');
       await verificarEtapaCotacao(solicitacaoId);
       return cotacaoRepo.criar({ ...dados, solicitacaoId, criadoPorId: usuario.id });
     },
 
-    async selecionar(solicitacaoId, cotacaoId, usuario) {
-      if (usuario.perfil !== 'COMPRAS' && usuario.perfil !== 'ADMIN') {
-        throw new AppError(403, 'Apenas COMPRAS pode selecionar a cotação vencedora', 'ACESSO_NEGADO');
-      }
+    async atualizar(solicitacaoId, cotacaoId, dados, usuario) {
+      apenasCompras(usuario, 'Apenas COMPRAS pode editar cotações');
       await verificarEtapaCotacao(solicitacaoId);
-      const cotacao = await cotacaoRepo.buscarPorId(cotacaoId);
-      if (!cotacao || cotacao.solicitacaoId !== solicitacaoId) {
-        throw new AppError(404, 'Cotação não encontrada', 'NAO_ENCONTRADO');
-      }
+      await buscarCotacaoOuErro(solicitacaoId, cotacaoId);
+      return cotacaoRepo.atualizar(cotacaoId, dados);
+    },
+
+    async selecionar(solicitacaoId, cotacaoId, usuario) {
+      apenasCompras(usuario, 'Apenas COMPRAS pode selecionar a cotação vencedora');
+      await verificarEtapaCotacao(solicitacaoId);
+      await buscarCotacaoOuErro(solicitacaoId, cotacaoId);
       return cotacaoRepo.selecionar(solicitacaoId, cotacaoId);
     },
   };

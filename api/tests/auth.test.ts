@@ -30,6 +30,7 @@ const departamentoServiceStub: DepartamentoService = {
 const cotacaoServiceStub: CotacaoService = {
   listar: async () => [],
   criar: async () => ({}),
+  atualizar: async () => ({}),
   selecionar: async () => ({}),
 };
 
