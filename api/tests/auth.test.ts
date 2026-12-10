@@ -16,6 +16,8 @@ const solicitacaoServiceStub: SolicitacaoService = {
   buscarPorId: async () => ({}),
   listar: async () => [],
   transicionar: async () => ({}),
+  adicionarItem: async () => ({}),
+  removerItem: async () => ({}),
 };
 
 async function appComRepo(repo: UsuarioRepository) {

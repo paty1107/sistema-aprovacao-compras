@@ -118,6 +118,7 @@ beforeEach(async () => {
 });
 
 afterAll(async () => {
+  await prisma.solicitacao.deleteMany({ where: { departamentoId: ids.dept } });
   await prisma.usuario.deleteMany({ where: { id: { in: Object.values(ids).filter((id) => id !== ids.dept) } } });
   await prisma.departamento.delete({ where: { id: ids.dept } });
   await prisma.$disconnect();
@@ -438,5 +439,103 @@ describe('404', () => {
   it('solicitação inexistente → 404', async () => {
     const res = await transicionar(tokens.alice, '00000000-0000-0000-0000-000000000000', { acao: 'SUBMETER' });
     expect(res.status).toBe(404);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// POST /:id/itens — adicionar item
+// ---------------------------------------------------------------------------
+describe('POST /:id/itens', () => {
+  it('solicitante adiciona item em RASCUNHO → 201 com item na resposta', async () => {
+    const id = await criarSolicitacao(tokens.alice);
+    const res = await request(app)
+      .post(`/api/solicitacoes/${id}/itens`)
+      .set('Authorization', `Bearer ${tokens.alice}`)
+      .send({ descricao: 'Novo item', quantidade: 2, valorUnitarioEstimado: 150 });
+
+    expect(res.status).toBe(201);
+    const itens = res.body.itens as { descricao: string }[];
+    expect(itens.some((i) => i.descricao === 'Novo item')).toBe(true);
+  });
+
+  it('sem token → 401', async () => {
+    const id = await criarSolicitacao(tokens.alice);
+    const res = await request(app).post(`/api/solicitacoes/${id}/itens`).send({ descricao: 'x', quantidade: 1, valorUnitarioEstimado: 10 });
+    expect(res.status).toBe(401);
+  });
+
+  it('outro usuário tenta adicionar → 403', async () => {
+    const id = await criarSolicitacao(tokens.alice);
+    const res = await request(app)
+      .post(`/api/solicitacoes/${id}/itens`)
+      .set('Authorization', `Bearer ${tokens.bob}`)
+      .send({ descricao: 'Item Bob', quantidade: 1, valorUnitarioEstimado: 10 });
+    expect(res.status).toBe(403);
+  });
+
+  it('solicitação já submetida → 409 ETAPA_INVALIDA', async () => {
+    const id = await criarSolicitacao(tokens.alice);
+    await avancarAte(id, 'APROVACAO_GESTOR');
+    const res = await request(app)
+      .post(`/api/solicitacoes/${id}/itens`)
+      .set('Authorization', `Bearer ${tokens.alice}`)
+      .send({ descricao: 'Tarde demais', quantidade: 1, valorUnitarioEstimado: 10 });
+    expect(res.status).toBe(409);
+    expect(res.body.erro.codigo).toBe('ETAPA_INVALIDA');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// DELETE /:id/itens/:itemId — remover item
+// ---------------------------------------------------------------------------
+describe('DELETE /:id/itens/:itemId', () => {
+  it('solicitante remove item em RASCUNHO → 200 com item removido', async () => {
+    const id = await criarSolicitacao(tokens.alice, 2); // cria com 2 itens
+    const solicitacao = await request(app).get(`/api/solicitacoes/${id}`).set('Authorization', `Bearer ${tokens.alice}`);
+    const itens = solicitacao.body.itens as { id: string }[];
+    const itemId = itens[0]!.id;
+
+    const res = await request(app)
+      .delete(`/api/solicitacoes/${id}/itens/${itemId}`)
+      .set('Authorization', `Bearer ${tokens.alice}`);
+
+    expect(res.status).toBe(200);
+    const itensRestantes = res.body.itens as { id: string }[];
+    expect(itensRestantes.find((i) => i.id === itemId)).toBeUndefined();
+  });
+
+  it('remover último item → 422 MINIMO_ITENS', async () => {
+    const id = await criarSolicitacao(tokens.alice, 1); // cria com 1 item
+    const solicitacao = await request(app).get(`/api/solicitacoes/${id}`).set('Authorization', `Bearer ${tokens.alice}`);
+    const itemId = (solicitacao.body.itens as { id: string }[])[0]!.id;
+
+    const res = await request(app)
+      .delete(`/api/solicitacoes/${id}/itens/${itemId}`)
+      .set('Authorization', `Bearer ${tokens.alice}`);
+
+    expect(res.status).toBe(422);
+    expect(res.body.erro.codigo).toBe('MINIMO_ITENS');
+  });
+
+  it('item de outra solicitação → 404', async () => {
+    const id = await criarSolicitacao(tokens.alice, 2);
+    const res = await request(app)
+      .delete(`/api/solicitacoes/${id}/itens/00000000-0000-0000-0000-000000000000`)
+      .set('Authorization', `Bearer ${tokens.alice}`);
+    expect(res.status).toBe(404);
+  });
+
+  it('solicitação já submetida → 409 ETAPA_INVALIDA', async () => {
+    const id = await criarSolicitacao(tokens.alice, 2);
+    const solicitacao = await request(app).get(`/api/solicitacoes/${id}`).set('Authorization', `Bearer ${tokens.alice}`);
+    const itemId = (solicitacao.body.itens as { id: string }[])[0]!.id;
+    await avancarAte(id, 'APROVACAO_GESTOR');
+
+    const res = await request(app)
+      .delete(`/api/solicitacoes/${id}/itens/${itemId}`)
+      .set('Authorization', `Bearer ${tokens.alice}`);
+
+    expect(res.status).toBe(409);
+    expect(res.body.erro.codigo).toBe('ETAPA_INVALIDA');
   });
 });

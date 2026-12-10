@@ -13,6 +13,8 @@ export function criarSolicitacaoRoutes(service: SolicitacaoService): Router {
   router.get('/', (req, res, next) => void ctrl.listar(req, res, next));
   router.get('/:id', (req, res, next) => void ctrl.buscarPorId(req, res, next));
   router.patch('/:id/transicao', (req, res, next) => void ctrl.transicionar(req, res, next));
+  router.post('/:id/itens', (req, res, next) => void ctrl.adicionarItem(req, res, next));
+  router.delete('/:id/itens/:itemId', (req, res, next) => void ctrl.removerItem(req, res, next));
 
   return router;
 }

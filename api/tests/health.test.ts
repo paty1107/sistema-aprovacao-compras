@@ -19,6 +19,8 @@ const solicitacaoServiceStub: SolicitacaoService = {
   buscarPorId: async () => ({}),
   listar: async () => [],
   transicionar: async () => ({}),
+  adicionarItem: async () => ({}),
+  removerItem: async () => ({}),
 };
 
 function appComBanco(repo: HealthRepository) {

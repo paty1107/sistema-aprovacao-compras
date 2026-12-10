@@ -15,11 +15,19 @@ export interface UsuarioReq {
   perfil: Perfil;
 }
 
+export interface ItemInput {
+  descricao: string;
+  quantidade: number;
+  valorUnitarioEstimado: number;
+}
+
 export interface SolicitacaoService {
   criar(dados: Omit<CriarSolicitacaoInput, 'solicitanteId' | 'departamentoId'>, usuario: UsuarioReq): Promise<unknown>;
   buscarPorId(id: string): Promise<unknown>;
   listar(): Promise<unknown[]>;
   transicionar(id: string, corpo: CorpoTransicao, usuario: UsuarioReq): Promise<unknown>;
+  adicionarItem(solicitacaoId: string, item: ItemInput, usuario: UsuarioReq): Promise<unknown>;
+  removerItem(solicitacaoId: string, itemId: string, usuario: UsuarioReq): Promise<unknown>;
 }
 
 export function criarSolicitacaoService(
@@ -92,6 +100,27 @@ export function criarSolicitacaoService(
       }
 
       return resultado;
+    },
+
+    async adicionarItem(solicitacaoId, item, usuario) {
+      const sol = await solicitacaoRepo.buscarParaTransicao(solicitacaoId);
+      if (!sol) throw new AppError(404, 'Solicitação não encontrada', 'NAO_ENCONTRADO');
+      if (sol.etapaAtual !== 'RASCUNHO') throw new AppError(409, 'Itens só podem ser alterados em RASCUNHO', 'ETAPA_INVALIDA');
+      if (sol.solicitanteId !== usuario.id) throw new AppError(403, 'Apenas o solicitante pode alterar os itens', 'ACESSO_NEGADO');
+      return solicitacaoRepo.adicionarItem(solicitacaoId, item);
+    },
+
+    async removerItem(solicitacaoId, itemId, usuario) {
+      const sol = await solicitacaoRepo.buscarParaTransicao(solicitacaoId);
+      if (!sol) throw new AppError(404, 'Solicitação não encontrada', 'NAO_ENCONTRADO');
+      if (sol.etapaAtual !== 'RASCUNHO') throw new AppError(409, 'Itens só podem ser alterados em RASCUNHO', 'ETAPA_INVALIDA');
+      if (sol.solicitanteId !== usuario.id) throw new AppError(403, 'Apenas o solicitante pode alterar os itens', 'ACESSO_NEGADO');
+      const item = await solicitacaoRepo.buscarItemDaSolicitacao(solicitacaoId, itemId);
+      if (!item) throw new AppError(404, 'Item não encontrado', 'NAO_ENCONTRADO');
+      const totalItens = await solicitacaoRepo.contarItens(solicitacaoId);
+      if (totalItens <= 1) throw new AppError(422, 'A solicitação deve ter pelo menos um item', 'MINIMO_ITENS');
+      await solicitacaoRepo.removerItem(solicitacaoId, itemId);
+      return solicitacaoRepo.buscarComDetalhes(solicitacaoId);
     },
   };
 }

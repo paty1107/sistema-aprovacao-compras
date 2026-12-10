@@ -70,5 +70,27 @@ export function criarSolicitacaoController(service: SolicitacaoService) {
         next(err);
       }
     },
+
+    async adicionarItem(req: Request, res: Response, next: NextFunction): Promise<void> {
+      try {
+        const id = req.params['id'] as string;
+        const item = itemSchema.parse(req.body);
+        const sol = await service.adicionarItem(id, item, req.usuario!);
+        res.status(201).json(sol);
+      } catch (err) {
+        next(err);
+      }
+    },
+
+    async removerItem(req: Request, res: Response, next: NextFunction): Promise<void> {
+      try {
+        const id = req.params['id'] as string;
+        const itemId = req.params['itemId'] as string;
+        const sol = await service.removerItem(id, itemId, req.usuario!);
+        res.json(sol);
+      } catch (err) {
+        next(err);
+      }
+    },
   };
 }

@@ -56,6 +56,10 @@ export interface SolicitacaoRepository {
   listar(): Promise<unknown[]>;
   transicionar(params: TransicionarParams): Promise<unknown | null>;
   buscarLimiteDispensa(): Promise<number>;
+  adicionarItem(solicitacaoId: string, item: { descricao: string; quantidade: number; valorUnitarioEstimado: number }): Promise<unknown>;
+  removerItem(solicitacaoId: string, itemId: string): Promise<void>;
+  contarItens(solicitacaoId: string): Promise<number>;
+  buscarItemDaSolicitacao(solicitacaoId: string, itemId: string): Promise<{ id: string } | null>;
 }
 
 export function criarSolicitacaoRepository(prisma: PrismaClient): SolicitacaoRepository {
@@ -146,6 +150,28 @@ export function criarSolicitacaoRepository(prisma: PrismaClient): SolicitacaoRep
     async buscarLimiteDispensa() {
       const config = await prisma.configuracaoSistema.findUnique({ where: { id: 1 } });
       return Number(config?.limiteDispensaAprovacaoFinanceira ?? 5000);
+    },
+
+    async adicionarItem(solicitacaoId, item) {
+      const sol = await prisma.solicitacao.findUnique({
+        where: { id: solicitacaoId },
+        include: { itens: true },
+      });
+      if (!sol) return null;
+      await prisma.itemSolicitacao.create({ data: { ...item, solicitacaoId } });
+      return prisma.solicitacao.findUnique({ where: { id: solicitacaoId }, include: INCLUDE_DETALHES });
+    },
+
+    async removerItem(solicitacaoId, itemId) {
+      await prisma.itemSolicitacao.delete({ where: { id: itemId } });
+    },
+
+    contarItens(solicitacaoId) {
+      return prisma.itemSolicitacao.count({ where: { solicitacaoId } });
+    },
+
+    buscarItemDaSolicitacao(solicitacaoId, itemId) {
+      return prisma.itemSolicitacao.findFirst({ where: { id: itemId, solicitacaoId }, select: { id: true } });
     },
   };
 }
