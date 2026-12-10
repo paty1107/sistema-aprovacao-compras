@@ -289,7 +289,7 @@ describe('REPROVAR_GESTOR', () => {
 // AVANCAR_COTACAO
 // ---------------------------------------------------------------------------
 describe('AVANCAR_COTACAO', () => {
-  it('cotação acima do limite → APROVACAO_FINANCEIRA', async () => {
+  it('cotação acima do limite → APROVACAO_FINANCEIRA, histórico gravado', async () => {
     const id = await criarSolicitacao(tokens.alice);
     await avancarAte(id, 'COTACAO');
     // cotação com R$9999 já foi inserida em avancarAte
@@ -297,9 +297,10 @@ describe('AVANCAR_COTACAO', () => {
     const res = await transicionar(tokens.carol, id, { acao: 'AVANCAR_COTACAO' });
     expect(res.status).toBe(200);
     expect(res.body.etapaAtual).toBe('APROVACAO_FINANCEIRA');
+    expect(res.body.historico.at(-1)).toMatchObject({ etapaOrigem: 'COTACAO', etapaDestino: 'APROVACAO_FINANCEIRA', usuario: { id: ids.carol } });
   });
 
-  it('cotação exatamente igual ao limite (R$5000) → CONCLUIDA', async () => {
+  it('cotação exatamente igual ao limite (R$5000) → CONCLUIDA, histórico gravado', async () => {
     const id = await criarSolicitacao(tokens.alice);
     await transicionar(tokens.alice, id, { acao: 'SUBMETER' });
     await transicionar(tokens.bob, id, { acao: 'APROVAR_GESTOR' });
@@ -310,6 +311,7 @@ describe('AVANCAR_COTACAO', () => {
     const res = await transicionar(tokens.carol, id, { acao: 'AVANCAR_COTACAO' });
     expect(res.status).toBe(200);
     expect(res.body.etapaAtual).toBe('CONCLUIDA');
+    expect(res.body.historico.at(-1)).toMatchObject({ etapaOrigem: 'COTACAO', etapaDestino: 'CONCLUIDA', usuario: { id: ids.carol } });
   });
 
   it('sem cotação selecionada → 422', async () => {
@@ -354,7 +356,7 @@ describe('APROVAR_FINANCEIRO', () => {
 });
 
 describe('REPROVAR_FINANCEIRO', () => {
-  it('financeiro reprova com motivo → REPROVADA', async () => {
+  it('financeiro reprova com motivo → REPROVADA, histórico gravado', async () => {
     const id = await criarSolicitacao(tokens.alice);
     await avancarAte(id, 'APROVACAO_FINANCEIRA');
 
@@ -362,9 +364,10 @@ describe('REPROVAR_FINANCEIRO', () => {
     expect(res.status).toBe(200);
     expect(res.body.etapaAtual).toBe('REPROVADA');
     expect(res.body.motivoReprovacao).toBe('Valor fora do orçamento anual');
+    expect(res.body.historico.at(-1)).toMatchObject({ etapaOrigem: 'APROVACAO_FINANCEIRA', etapaDestino: 'REPROVADA', usuario: { id: ids.dan } });
   });
 
-  it('financeiro reprova sem motivo → 422', async () => {
+  it('financeiro reprova sem motivo → 422 MOTIVO_OBRIGATORIO', async () => {
     const id = await criarSolicitacao(tokens.alice);
     await avancarAte(id, 'APROVACAO_FINANCEIRA');
 
@@ -403,19 +406,21 @@ describe('Estados terminais bloqueiam novas transições', () => {
 // CANCELAR
 // ---------------------------------------------------------------------------
 describe('CANCELAR', () => {
-  it('solicitante cancela em RASCUNHO → CANCELADA', async () => {
+  it('solicitante cancela em RASCUNHO → CANCELADA, histórico gravado', async () => {
     const id = await criarSolicitacao(tokens.alice);
     const res = await transicionar(tokens.alice, id, { acao: 'CANCELAR' });
     expect(res.status).toBe(200);
     expect(res.body.etapaAtual).toBe('CANCELADA');
+    expect(res.body.historico.at(-1)).toMatchObject({ etapaOrigem: 'RASCUNHO', etapaDestino: 'CANCELADA', usuario: { id: ids.alice } });
   });
 
-  it('admin cancela em COTACAO → CANCELADA', async () => {
+  it('admin cancela em COTACAO → CANCELADA, histórico gravado', async () => {
     const id = await criarSolicitacao(tokens.alice);
     await avancarAte(id, 'COTACAO');
     const res = await transicionar(tokens.admin, id, { acao: 'CANCELAR' });
     expect(res.status).toBe(200);
     expect(res.body.etapaAtual).toBe('CANCELADA');
+    expect(res.body.historico.at(-1)).toMatchObject({ etapaOrigem: 'COTACAO', etapaDestino: 'CANCELADA', usuario: { id: ids.admin } });
   });
 
   it('compras tenta cancelar em COTACAO → 403', async () => {
