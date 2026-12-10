@@ -8,13 +8,21 @@ import { rotaNaoEncontrada, tratarErros } from '../src/middlewares/error-handler
 import type { HealthRepository } from '../src/repositories/health.repository.js';
 import { criarHealthService } from '../src/services/health.service.js';
 import type { AuthService } from '../src/services/auth.service.js';
+import type { SolicitacaoService } from '../src/services/solicitacao.service.js';
 
 const authServiceStub: AuthService = {
   login: async () => ({ token: 'stub', usuario: { id: '', nome: '', email: '', perfil: 'SOLICITANTE' } }),
 };
 
+const solicitacaoServiceStub: SolicitacaoService = {
+  criar: async () => ({}),
+  buscarPorId: async () => ({}),
+  listar: async () => [],
+  transicionar: async () => ({}),
+};
+
 function appComBanco(repo: HealthRepository) {
-  return criarApp({ healthService: criarHealthService(repo), authService: authServiceStub });
+  return criarApp({ healthService: criarHealthService(repo), authService: authServiceStub, solicitacaoService: solicitacaoServiceStub });
 }
 
 describe('GET /api/health', () => {

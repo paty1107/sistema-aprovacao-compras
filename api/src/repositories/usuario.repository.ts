@@ -8,6 +8,7 @@ export interface UsuarioParaAuth {
   senhaHash: string;
   perfil: Perfil;
   ativo: boolean;
+  departamentoId: string | null;
 }
 
 export interface UsuarioRepository {
@@ -20,13 +21,13 @@ export function criarUsuarioRepository(prisma: PrismaClient): UsuarioRepository 
     buscarPorEmail(email) {
       return prisma.usuario.findUnique({
         where: { email },
-        select: { id: true, nome: true, email: true, senhaHash: true, perfil: true, ativo: true },
+        select: { id: true, nome: true, email: true, senhaHash: true, perfil: true, ativo: true, departamentoId: true },
       });
     },
     buscarPorId(id) {
       return prisma.usuario.findUnique({
         where: { id },
-        select: { id: true, nome: true, email: true, perfil: true, ativo: true },
+        select: { id: true, nome: true, email: true, perfil: true, ativo: true, departamentoId: true },
       });
     },
   };

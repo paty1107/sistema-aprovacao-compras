@@ -8,11 +8,13 @@ import { rotaNaoEncontrada, tratarErros } from './middlewares/error-handler.js';
 import { criarRotas } from './routes/index.js';
 import type { AuthService } from './services/auth.service.js';
 import type { HealthService } from './services/health.service.js';
+import type { SolicitacaoService } from './services/solicitacao.service.js';
 
 /** Serviços injetados na aplicação — nos testes, podem ser substituídos por dublês. */
 export interface Dependencias {
   healthService: HealthService;
   authService: AuthService;
+  solicitacaoService: SolicitacaoService;
 }
 
 export function criarApp(deps: Dependencias): Express {

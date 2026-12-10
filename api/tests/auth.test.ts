@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { criarApp } from '../src/app.js';
 import { criarHealthService } from '../src/services/health.service.js';
 import { criarAuthService } from '../src/services/auth.service.js';
+import type { SolicitacaoService } from '../src/services/solicitacao.service.js';
 import type { UsuarioRepository } from '../src/repositories/usuario.repository.js';
 import { hashearSenha } from '../src/lib/hash.js';
 import { assinarToken, verificarToken } from '../src/lib/jwt.js';
@@ -10,10 +11,18 @@ import { assinarToken, verificarToken } from '../src/lib/jwt.js';
 // Repo de saúde mínimo para montar o app
 const healthRepo = { pingBanco: async () => {} };
 
+const solicitacaoServiceStub: SolicitacaoService = {
+  criar: async () => ({}),
+  buscarPorId: async () => ({}),
+  listar: async () => [],
+  transicionar: async () => ({}),
+};
+
 async function appComRepo(repo: UsuarioRepository) {
   return criarApp({
     healthService: criarHealthService(healthRepo),
     authService: criarAuthService(repo),
+    solicitacaoService: solicitacaoServiceStub,
   });
 }
 
@@ -28,6 +37,7 @@ describe('POST /api/auth/login', () => {
         senhaHash: hash,
         perfil: 'SOLICITANTE',
         ativo: true,
+        departamentoId: null,
       }),
       buscarPorId: async () => null,
     };
@@ -50,6 +60,7 @@ describe('POST /api/auth/login', () => {
         senhaHash: hash,
         perfil: 'SOLICITANTE',
         ativo: true,
+        departamentoId: null,
       }),
       buscarPorId: async () => null,
     };
@@ -84,6 +95,7 @@ describe('POST /api/auth/login', () => {
         senhaHash: hash,
         perfil: 'GESTOR',
         ativo: false,
+        departamentoId: null,
       }),
       buscarPorId: async () => null,
     };
