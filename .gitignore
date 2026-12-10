@@ -12,8 +12,8 @@ coverage/
 # anexos de solicitação em desenvolvimento (volume Docker)
 api/uploads/
 
-# gerado pelo Prisma
-api/prisma/*.db
-
 .DS_Store
 Thumbs.db
+
+# Prisma Client gerado (prisma generate)
+api/src/generated/

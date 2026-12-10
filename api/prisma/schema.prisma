@@ -1,0 +1,223 @@
+// Modelo de dados do FlowDesk.
+// Tabelas em snake_case (@@map); campos em camelCase.
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------------------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------------------
+
+enum Perfil {
+  SOLICITANTE
+  GESTOR
+  COMPRAS
+  FINANCEIRO
+  ADMIN
+}
+
+enum Etapa {
+  RASCUNHO
+  APROVACAO_GESTOR
+  COTACAO
+  APROVACAO_FINANCEIRA
+  CONCLUIDA
+  REPROVADA
+  CANCELADA
+}
+
+enum TipoNotificacao {
+  PRAZO_PROXIMO
+  PRAZO_ESTOURADO
+}
+
+// ---------------------------------------------------------------------------
+// Pessoas e estrutura
+// ---------------------------------------------------------------------------
+
+model Departamento {
+  id       String   @id @default(uuid())
+  nome     String   @unique
+  gestorId String?
+  gestor   Usuario? @relation("GestorDepartamento", fields: [gestorId], references: [id], onDelete: SetNull)
+
+  membros      Usuario[]     @relation("MembrosDepartamento")
+  solicitacoes Solicitacao[]
+
+  criadoEm     DateTime @default(now())
+  atualizadoEm DateTime @updatedAt
+
+  @@map("departamentos")
+}
+
+model Usuario {
+  id             String        @id @default(uuid())
+  nome           String
+  email          String        @unique
+  senhaHash      String
+  perfil         Perfil
+  ativo          Boolean       @default(true)
+  departamentoId String?
+  departamento   Departamento? @relation("MembrosDepartamento", fields: [departamentoId], references: [id], onDelete: SetNull)
+
+  departamentosGeridos Departamento[]   @relation("GestorDepartamento")
+  solicitacoes         Solicitacao[]
+  cotacoesCriadas      Cotacao[]
+  anexosEnviados       Anexo[]
+  historicos           HistoricoEtapa[]
+
+  criadoEm     DateTime @default(now())
+  atualizadoEm DateTime @updatedAt
+
+  @@index([departamentoId])
+  @@map("usuarios")
+}
+
+// ---------------------------------------------------------------------------
+// Solicitação e filhos
+// ---------------------------------------------------------------------------
+
+model Solicitacao {
+  id            String @id @default(uuid())
+  /// Número sequencial amigável (ex.: #42), exibido na interface.
+  numero        Int    @unique @default(autoincrement())
+  titulo        String
+  justificativa String
+
+  etapaAtual      Etapa    @default(RASCUNHO)
+  /// Quando a etapa atual começou — base do cálculo de SLA.
+  etapaIniciadaEm DateTime @default(now())
+
+  solicitanteId  String
+  solicitante    Usuario      @relation(fields: [solicitanteId], references: [id])
+  /// Departamento do solicitante no momento da criação.
+  departamentoId String
+  departamento   Departamento @relation(fields: [departamentoId], references: [id])
+
+  motivoReprovacao String?
+
+  itens        ItemSolicitacao[]
+  anexos       Anexo[]
+  cotacoes     Cotacao[]
+  historico    HistoricoEtapa[]
+  notificacoes NotificacaoEnviada[]
+
+  criadoEm     DateTime @default(now())
+  atualizadoEm DateTime @updatedAt
+
+  @@index([etapaAtual])
+  @@index([solicitanteId])
+  @@index([departamentoId])
+  @@map("solicitacoes")
+}
+
+model ItemSolicitacao {
+  id                    String      @id @default(uuid())
+  solicitacaoId         String
+  solicitacao           Solicitacao @relation(fields: [solicitacaoId], references: [id], onDelete: Cascade)
+  descricao             String
+  quantidade            Int
+  valorUnitarioEstimado Decimal     @db.Decimal(12, 2)
+
+  @@index([solicitacaoId])
+  @@map("itens_solicitacao")
+}
+
+model Anexo {
+  id            String      @id @default(uuid())
+  solicitacaoId String
+  solicitacao   Solicitacao @relation(fields: [solicitacaoId], references: [id], onDelete: Cascade)
+  nomeOriginal  String
+  /// Nome do arquivo salvo em disco (UPLOADS_DIR).
+  nomeArquivo   String      @unique
+  mimeType      String
+  tamanhoBytes  Int
+  enviadoPorId  String
+  enviadoPor    Usuario     @relation(fields: [enviadoPorId], references: [id])
+  criadoEm      DateTime    @default(now())
+
+  @@index([solicitacaoId])
+  @@map("anexos")
+}
+
+model Cotacao {
+  id               String      @id @default(uuid())
+  solicitacaoId    String
+  solicitacao      Solicitacao @relation(fields: [solicitacaoId], references: [id], onDelete: Cascade)
+  fornecedor       String
+  valorTotal       Decimal     @db.Decimal(12, 2)
+  prazoEntregaDias Int
+  observacao       String?
+  selecionada      Boolean     @default(false)
+  criadoPorId      String
+  criadoPor        Usuario     @relation(fields: [criadoPorId], references: [id])
+  criadoEm         DateTime    @default(now())
+
+  @@index([solicitacaoId])
+  @@map("cotacoes")
+}
+
+model HistoricoEtapa {
+  id            String      @id @default(uuid())
+  solicitacaoId String
+  solicitacao   Solicitacao @relation(fields: [solicitacaoId], references: [id], onDelete: Cascade)
+  /// Nulo no registro de criação da solicitação.
+  etapaOrigem   Etapa?
+  etapaDestino  Etapa
+  usuarioId     String
+  usuario       Usuario     @relation(fields: [usuarioId], references: [id])
+  comentario    String?
+  criadoEm      DateTime    @default(now())
+
+  notificacoes NotificacaoEnviada[]
+
+  @@index([solicitacaoId, criadoEm])
+  @@map("historico_etapas")
+}
+
+// ---------------------------------------------------------------------------
+// Configuração e controle de notificações
+// ---------------------------------------------------------------------------
+
+model ConfiguracaoSLA {
+  etapa        Etapa    @id
+  prazoHoras   Int
+  atualizadoEm DateTime @updatedAt
+
+  @@map("configuracoes_sla")
+}
+
+/// Linha única (id = 1) com parâmetros do sistema ajustáveis em runtime.
+model ConfiguracaoSistema {
+  id                                Int      @id @default(1)
+  /// Abaixo deste valor a cotação selecionada dispensa a aprovação financeira.
+  limiteDispensaAprovacaoFinanceira Decimal  @db.Decimal(12, 2)
+  atualizadoEm                      DateTime @updatedAt
+
+  @@map("configuracao_sistema")
+}
+
+/// Registra e-mails de prazo já enviados para o job não repetir.
+/// A chave é o registro de histórico que iniciou a etapa: se a solicitação
+/// sair e voltar à mesma etapa, é um novo período de SLA.
+model NotificacaoEnviada {
+  id               String          @id @default(uuid())
+  solicitacaoId    String
+  solicitacao      Solicitacao     @relation(fields: [solicitacaoId], references: [id], onDelete: Cascade)
+  historicoEtapaId String
+  historicoEtapa   HistoricoEtapa  @relation(fields: [historicoEtapaId], references: [id], onDelete: Cascade)
+  tipo             TipoNotificacao
+  enviadoEm        DateTime        @default(now())
+
+  @@unique([historicoEtapaId, tipo])
+  @@index([solicitacaoId])
+  @@map("notificacoes_enviadas")
+}
