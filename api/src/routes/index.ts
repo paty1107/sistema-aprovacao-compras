@@ -4,6 +4,7 @@ import { criarAuthRoutes } from './auth.routes.js';
 import { criarCotacaoRoutes } from './cotacao.routes.js';
 import { criarDepartamentoRoutes } from './departamento.routes.js';
 import { criarHealthRoutes } from './health.routes.js';
+import { criarPainelRoutes } from './painel.routes.js';
 import { criarSolicitacaoRoutes } from './solicitacao.routes.js';
 
 export function criarRotas(deps: Dependencias): Router {
@@ -14,6 +15,7 @@ export function criarRotas(deps: Dependencias): Router {
   router.use('/solicitacoes', criarSolicitacaoRoutes(deps.solicitacaoService));
   router.use('/solicitacoes/:id/cotacoes', criarCotacaoRoutes(deps.cotacaoService));
   router.use('/departamentos', criarDepartamentoRoutes(deps.departamentoService));
+  router.use('/painel', criarPainelRoutes(deps.painelService));
 
   return router;
 }

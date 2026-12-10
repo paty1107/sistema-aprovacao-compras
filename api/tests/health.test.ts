@@ -10,6 +10,7 @@ import { criarHealthService } from '../src/services/health.service.js';
 import type { AuthService } from '../src/services/auth.service.js';
 import type { CotacaoService } from '../src/services/cotacao.service.js';
 import type { DepartamentoService } from '../src/services/departamento.service.js';
+import type { PainelService } from '../src/services/painel.service.js';
 import type { SolicitacaoService } from '../src/services/solicitacao.service.js';
 
 const authServiceStub: AuthService = {
@@ -37,6 +38,16 @@ const cotacaoServiceStub: CotacaoService = {
   selecionar: async () => ({}),
 };
 
+const painelServiceStub: PainelService = {
+  buscarMetricas: async () => ({
+    totalPorEtapa: [],
+    atrasadasPorEtapa: [],
+    tempoMedioAprovacaoHoras: null,
+    valorAprovadoPorMes: [],
+    topDepartamentos: [],
+  }),
+};
+
 function appComBanco(repo: HealthRepository) {
   return criarApp({
     healthService: criarHealthService(repo),
@@ -44,6 +55,7 @@ function appComBanco(repo: HealthRepository) {
     solicitacaoService: solicitacaoServiceStub,
     departamentoService: departamentoServiceStub,
     cotacaoService: cotacaoServiceStub,
+    painelService: painelServiceStub,
   });
 }
 

@@ -5,6 +5,7 @@ import { criarHealthService } from '../src/services/health.service.js';
 import { criarAuthService } from '../src/services/auth.service.js';
 import type { CotacaoService } from '../src/services/cotacao.service.js';
 import type { DepartamentoService } from '../src/services/departamento.service.js';
+import type { PainelService } from '../src/services/painel.service.js';
 import type { SolicitacaoService } from '../src/services/solicitacao.service.js';
 import type { UsuarioRepository } from '../src/repositories/usuario.repository.js';
 import { hashearSenha } from '../src/lib/hash.js';
@@ -34,6 +35,16 @@ const cotacaoServiceStub: CotacaoService = {
   selecionar: async () => ({}),
 };
 
+const painelServiceStub: PainelService = {
+  buscarMetricas: async () => ({
+    totalPorEtapa: [],
+    atrasadasPorEtapa: [],
+    tempoMedioAprovacaoHoras: null,
+    valorAprovadoPorMes: [],
+    topDepartamentos: [],
+  }),
+};
+
 async function appComRepo(repo: UsuarioRepository) {
   return criarApp({
     healthService: criarHealthService(healthRepo),
@@ -41,6 +52,7 @@ async function appComRepo(repo: UsuarioRepository) {
     solicitacaoService: solicitacaoServiceStub,
     departamentoService: departamentoServiceStub,
     cotacaoService: cotacaoServiceStub,
+    painelService: painelServiceStub,
   });
 }
 

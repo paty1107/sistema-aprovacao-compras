@@ -1,0 +1,293 @@
+import bcrypt from 'bcryptjs';
+import { PrismaPg } from '@prisma/adapter-pg';
+import request from 'supertest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { criarApp } from '../../src/app.js';
+import { criarDependencias } from '../../src/container.js';
+import { PrismaClient } from '../../src/generated/prisma/client.js';
+
+// ---------------------------------------------------------------------------
+// Setup
+// ---------------------------------------------------------------------------
+
+const TEST_URL = process.env.DATABASE_URL ?? '';
+const adapter = new PrismaPg({ connectionString: TEST_URL });
+const prisma = new PrismaClient({ adapter });
+const app = criarApp(criarDependencias());
+
+const SENHA = 'Senha@Painel1';
+let senhaHash: string;
+
+let ids = {
+  dept: '',
+  alice: '', // SOLICITANTE
+  bob: '',   // GESTOR
+  carol: '', // COMPRAS
+  dan: '',   // FINANCEIRO
+  admin: '', // ADMIN
+};
+
+let tokens = {
+  alice: '',
+  bob: '',
+  carol: '',
+  dan: '',
+  admin: '',
+};
+
+async function login(email: string): Promise<string> {
+  const res = await request(app).post('/api/auth/login').send({ email, senha: SENHA });
+  return res.body.token as string;
+}
+
+/** Cria e conclui uma solicitação com cotação selecionada de valor informado */
+async function criarSolicitacaoCompleta(valor: number): Promise<string> {
+  const resC = await request(app)
+    .post('/api/solicitacoes')
+    .set('Authorization', `Bearer ${tokens.alice}`)
+    .send({
+      titulo: `Compra ${valor}`,
+      justificativa: 'Necessário para os testes do painel',
+      itens: [{ descricao: 'Item', quantidade: 1, valorUnitarioEstimado: valor }],
+    });
+  const id = resC.body.id as string;
+
+  // RASCUNHO → APROVACAO_GESTOR
+  await request(app)
+    .patch(`/api/solicitacoes/${id}/transicao`)
+    .set('Authorization', `Bearer ${tokens.alice}`)
+    .send({ acao: 'SUBMETER' });
+
+  // APROVACAO_GESTOR → COTACAO
+  await request(app)
+    .patch(`/api/solicitacoes/${id}/transicao`)
+    .set('Authorization', `Bearer ${tokens.bob}`)
+    .send({ acao: 'APROVAR_GESTOR' });
+
+  // Registra cotação acima do limite (força APROVACAO_FINANCEIRA)
+  await prisma.cotacao.create({
+    data: { solicitacaoId: id, fornecedor: 'Fornecedor Painel', valorTotal: valor, prazoEntregaDias: 7, selecionada: true, criadoPorId: ids.carol },
+  });
+
+  // COTACAO → APROVACAO_FINANCEIRA
+  await request(app)
+    .patch(`/api/solicitacoes/${id}/transicao`)
+    .set('Authorization', `Bearer ${tokens.carol}`)
+    .send({ acao: 'AVANCAR_COTACAO' });
+
+  // APROVACAO_FINANCEIRA → CONCLUIDA
+  await request(app)
+    .patch(`/api/solicitacoes/${id}/transicao`)
+    .set('Authorization', `Bearer ${tokens.dan}`)
+    .send({ acao: 'APROVAR_FINANCEIRO' });
+
+  return id;
+}
+
+// ---------------------------------------------------------------------------
+// Lifecycle
+// ---------------------------------------------------------------------------
+
+beforeAll(async () => {
+  senhaHash = await bcrypt.hash(SENHA, 4);
+
+  const dept = await prisma.departamento.create({ data: { nome: `Painel-${Date.now()}` } });
+  ids.dept = dept.id;
+
+  const [alice, bob, carol, dan, admin] = await Promise.all([
+    prisma.usuario.create({ data: { nome: 'Alice P', email: `alice-p-${Date.now()}@test.local`, senhaHash, perfil: 'SOLICITANTE', departamentoId: dept.id } }),
+    prisma.usuario.create({ data: { nome: 'Bob P', email: `bob-p-${Date.now()}@test.local`, senhaHash, perfil: 'GESTOR', departamentoId: dept.id } }),
+    prisma.usuario.create({ data: { nome: 'Carol P', email: `carol-p-${Date.now()}@test.local`, senhaHash, perfil: 'COMPRAS' } }),
+    prisma.usuario.create({ data: { nome: 'Dan P', email: `dan-p-${Date.now()}@test.local`, senhaHash, perfil: 'FINANCEIRO' } }),
+    prisma.usuario.create({ data: { nome: 'Admin P', email: `admin-p-${Date.now()}@test.local`, senhaHash, perfil: 'ADMIN' } }),
+  ]);
+
+  ids = { dept: dept.id, alice: alice.id, bob: bob.id, carol: carol.id, dan: dan.id, admin: admin.id };
+  await prisma.departamento.update({ where: { id: dept.id }, data: { gestorId: bob.id } });
+  await prisma.configuracaoSistema.upsert({ where: { id: 1 }, create: { id: 1, limiteDispensaAprovacaoFinanceira: 5000 }, update: {} });
+
+  tokens = {
+    alice: await login(alice.email),
+    bob: await login(bob.email),
+    carol: await login(carol.email),
+    dan: await login(dan.email),
+    admin: await login(admin.email),
+  };
+});
+
+beforeEach(async () => {
+  await prisma.solicitacao.deleteMany({ where: { departamentoId: ids.dept } });
+});
+
+afterAll(async () => {
+  await prisma.solicitacao.deleteMany({ where: { departamentoId: ids.dept } });
+  await prisma.usuario.deleteMany({ where: { id: { in: Object.values(ids).filter((id) => id !== ids.dept) } } });
+  await prisma.departamento.delete({ where: { id: ids.dept } });
+  await prisma.$disconnect();
+});
+
+// ---------------------------------------------------------------------------
+// GET /api/painel
+// ---------------------------------------------------------------------------
+
+describe('GET /api/painel — estrutura da resposta', () => {
+  it('sem token → 401', async () => {
+    const res = await request(app).get('/api/painel');
+    expect(res.status).toBe(401);
+  });
+
+  it('retorna todas as chaves esperadas na resposta', async () => {
+    const res = await request(app).get('/api/painel').set('Authorization', `Bearer ${tokens.admin}`);
+    expect(res.status).toBe(200);
+    expect(Array.isArray(res.body.totalPorEtapa)).toBe(true);
+    expect(Array.isArray(res.body.atrasadasPorEtapa)).toBe(true);
+    expect(Array.isArray(res.body.valorAprovadoPorMes)).toBe(true);
+    expect(Array.isArray(res.body.topDepartamentos)).toBe(true);
+    // tempoMedioAprovacaoHoras pode ser null quando não há CONCLUIDAS
+    expect('tempoMedioAprovacaoHoras' in res.body).toBe(true);
+  });
+
+  it('contagem de totalPorEtapa bate com os dados criados', async () => {
+    // Cria 2 rascunhos
+    await request(app)
+      .post('/api/solicitacoes')
+      .set('Authorization', `Bearer ${tokens.alice}`)
+      .send({ titulo: 'Painel 1', justificativa: 'Necessário para o painel', itens: [{ descricao: 'x', quantidade: 1, valorUnitarioEstimado: 10 }] });
+    await request(app)
+      .post('/api/solicitacoes')
+      .set('Authorization', `Bearer ${tokens.alice}`)
+      .send({ titulo: 'Painel 2', justificativa: 'Necessário para o painel', itens: [{ descricao: 'x', quantidade: 1, valorUnitarioEstimado: 10 }] });
+
+    const res = await request(app).get('/api/painel').set('Authorization', `Bearer ${tokens.admin}`);
+    expect(res.status).toBe(200);
+
+    const rascunho = (res.body.totalPorEtapa as { etapa: string; total: number }[])
+      .find((e) => e.etapa === 'RASCUNHO');
+    expect(rascunho?.total).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe('GET /api/painel — visibilidade por perfil', () => {
+  it('SOLICITANTE vê apenas métricas de suas próprias solicitações', async () => {
+    // Alice cria 1 rascunho
+    await request(app)
+      .post('/api/solicitacoes')
+      .set('Authorization', `Bearer ${tokens.alice}`)
+      .send({ titulo: 'Alice painel', justificativa: 'Para teste de visibilidade', itens: [{ descricao: 'x', quantidade: 1, valorUnitarioEstimado: 10 }] });
+
+    const resAlice = await request(app).get('/api/painel').set('Authorization', `Bearer ${tokens.alice}`);
+    const totalAlice = (resAlice.body.totalPorEtapa as { etapa: string; total: number }[])
+      .reduce((acc, e) => acc + e.total, 0);
+
+    // Alice vê apenas 1 (a dela)
+    expect(totalAlice).toBe(1);
+  });
+
+  it('COMPRAS não enxerga solicitações em RASCUNHO no painel', async () => {
+    await request(app)
+      .post('/api/solicitacoes')
+      .set('Authorization', `Bearer ${tokens.alice}`)
+      .send({ titulo: 'Rascunho painel', justificativa: 'Para teste de visibilidade COMPRAS', itens: [{ descricao: 'x', quantidade: 1, valorUnitarioEstimado: 10 }] });
+
+    const res = await request(app).get('/api/painel').set('Authorization', `Bearer ${tokens.carol}`);
+    expect(res.status).toBe(200);
+
+    // COMPRAS: totalPorEtapa não deve ter RASCUNHO nem APROVACAO_GESTOR
+    const etapas = (res.body.totalPorEtapa as { etapa: string }[]).map((e) => e.etapa);
+    expect(etapas.includes('RASCUNHO')).toBe(false);
+    expect(etapas.includes('APROVACAO_GESTOR')).toBe(false);
+  });
+
+  it('ADMIN vê métricas de todas as solicitações', async () => {
+    // Cria 1 rascunho com Alice
+    await request(app)
+      .post('/api/solicitacoes')
+      .set('Authorization', `Bearer ${tokens.alice}`)
+      .send({ titulo: 'Admin painel', justificativa: 'Para teste de visibilidade ADMIN', itens: [{ descricao: 'x', quantidade: 1, valorUnitarioEstimado: 10 }] });
+
+    const resAdmin = await request(app).get('/api/painel').set('Authorization', `Bearer ${tokens.admin}`);
+    const totalAdmin = (resAdmin.body.totalPorEtapa as { etapa: string; total: number }[])
+      .reduce((acc, e) => acc + e.total, 0);
+
+    expect(totalAdmin).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe('GET /api/painel — métricas com solicitações concluídas', () => {
+  it('tempoMedioAprovacaoHoras é numérico quando há solicitações concluídas', async () => {
+    await criarSolicitacaoCompleta(9999); // acima do limite → passa por APROVACAO_FINANCEIRA
+
+    const res = await request(app).get('/api/painel').set('Authorization', `Bearer ${tokens.admin}`);
+    expect(res.status).toBe(200);
+    expect(typeof res.body.tempoMedioAprovacaoHoras).toBe('number');
+  });
+
+  it('topDepartamentos inclui o departamento com solicitações concluídas', async () => {
+    await criarSolicitacaoCompleta(9999);
+
+    const res = await request(app).get('/api/painel').set('Authorization', `Bearer ${tokens.admin}`);
+    expect(res.status).toBe(200);
+
+    const top = res.body.topDepartamentos as { nome: string; total: number }[];
+    expect(top.length).toBeGreaterThan(0);
+    expect(typeof top[0]?.total).toBe('number');
+  });
+
+  it('valorAprovadoPorMes retorna o mês atual com o valor correto', async () => {
+    await criarSolicitacaoCompleta(5500);
+
+    const res = await request(app).get('/api/painel').set('Authorization', `Bearer ${tokens.admin}`);
+    expect(res.status).toBe(200);
+
+    const mesAtual = new Date().toISOString().slice(0, 7);
+    const meses = res.body.valorAprovadoPorMes as { mes: string; total: number }[];
+    const mesCorrente = meses.find((m) => m.mes === mesAtual);
+    expect(mesCorrente).toBeDefined();
+    expect(mesCorrente!.total).toBeGreaterThanOrEqual(5500);
+  });
+});
+
+describe('GET /api/painel — filtro de período', () => {
+  it('criadoDe/criadoAte filtra as métricas ao período informado', async () => {
+    await request(app)
+      .post('/api/solicitacoes')
+      .set('Authorization', `Bearer ${tokens.alice}`)
+      .send({ titulo: 'No período', justificativa: 'Para teste de filtro de período', itens: [{ descricao: 'x', quantidade: 1, valorUnitarioEstimado: 10 }] });
+
+    const ontem = new Date(Date.now() - 86400000).toISOString();
+    const amanha = new Date(Date.now() + 86400000).toISOString();
+
+    const res = await request(app)
+      .get(`/api/painel?criadoDe=${ontem}&criadoAte=${amanha}`)
+      .set('Authorization', `Bearer ${tokens.admin}`);
+
+    expect(res.status).toBe(200);
+    const total = (res.body.totalPorEtapa as { total: number }[]).reduce((acc, e) => acc + e.total, 0);
+    expect(total).toBeGreaterThanOrEqual(1);
+  });
+
+  it('período no futuro retorna métricas zeradas', async () => {
+    await request(app)
+      .post('/api/solicitacoes')
+      .set('Authorization', `Bearer ${tokens.alice}`)
+      .send({ titulo: 'Fora do período', justificativa: 'Para teste de filtro de período futuro', itens: [{ descricao: 'x', quantidade: 1, valorUnitarioEstimado: 10 }] });
+
+    const amanha = new Date(Date.now() + 86400000).toISOString();
+    const depoisDeAmanha = new Date(Date.now() + 2 * 86400000).toISOString();
+
+    const res = await request(app)
+      .get(`/api/painel?criadoDe=${amanha}&criadoAte=${depoisDeAmanha}`)
+      .set('Authorization', `Bearer ${tokens.admin}`);
+
+    expect(res.status).toBe(200);
+    const total = (res.body.totalPorEtapa as { total: number }[]).reduce((acc, e) => acc + e.total, 0);
+    expect(total).toBe(0);
+  });
+
+  it('data inválida → 422', async () => {
+    const res = await request(app)
+      .get('/api/painel?criadoDe=not-a-date')
+      .set('Authorization', `Bearer ${tokens.admin}`);
+    expect(res.status).toBe(422);
+  });
+});

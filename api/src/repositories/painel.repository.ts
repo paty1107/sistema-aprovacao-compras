@@ -1,0 +1,146 @@
+import { Prisma, type PrismaClient } from '../generated/prisma/client.js';
+
+const SLA_MS = 5 * 24 * 60 * 60 * 1000;
+
+export type FiltroVisibilidade =
+  | { tipo: 'admin' }
+  | { tipo: 'solicitante'; id: string }
+  | { tipo: 'departamento'; id: string }
+  | { tipo: 'etapas'; etapas: string[] };
+
+export interface FiltrosPainel {
+  visibilidade: FiltroVisibilidade;
+  criadoDe?: Date;
+  criadoAte?: Date;
+}
+
+export interface PainelMetricas {
+  totalPorEtapa: { etapa: string; total: number }[];
+  atrasadasPorEtapa: { etapa: string; total: number }[];
+  tempoMedioAprovacaoHoras: number | null;
+  valorAprovadoPorMes: { mes: string; total: number }[];
+  topDepartamentos: { id: string; nome: string; total: number }[];
+}
+
+export interface PainelRepository {
+  buscarMetricas(filtros: FiltrosPainel): Promise<PainelMetricas>;
+}
+
+function sqlVis(vis: FiltroVisibilidade): Prisma.Sql {
+  if (vis.tipo === 'admin') return Prisma.sql``;
+  if (vis.tipo === 'solicitante') return Prisma.sql`AND s."solicitanteId" = ${vis.id}`;
+  if (vis.tipo === 'departamento') return Prisma.sql`AND s."departamentoId" = ${vis.id}`;
+  if (vis.etapas.length === 0) return Prisma.sql`AND 1=0`;
+  return Prisma.sql`AND s."etapaAtual" IN (${Prisma.join(vis.etapas.map((e) => Prisma.sql`${e}`))})`;
+}
+
+function sqlPeriodo(criadoDe?: Date, criadoAte?: Date): Prisma.Sql {
+  const parts: Prisma.Sql[] = [];
+  if (criadoDe) parts.push(Prisma.sql`AND s."criadoEm" >= ${criadoDe}`);
+  if (criadoAte) parts.push(Prisma.sql`AND s."criadoEm" <= ${criadoAte}`);
+  return parts.length > 0 ? Prisma.join(parts, ' ') : Prisma.sql``;
+}
+
+export function criarPainelRepository(prisma: PrismaClient): PainelRepository {
+  return {
+    async buscarMetricas({ visibilidade, criadoDe, criadoAte }) {
+      const vis = sqlVis(visibilidade);
+      const periodo = sqlPeriodo(criadoDe, criadoAte);
+
+      // Padrão para valorAprovadoPorMes quando não há filtro: últimos 6 meses
+      const inicioValorMensal = criadoDe ?? new Date(Date.now() - 6 * 30 * 24 * 60 * 60 * 1000);
+      const fimValorMensal = criadoAte ?? new Date();
+
+      const [
+        totalPorEtapaRaw,
+        atrasadasPorEtapaRaw,
+        tempoMedioRaw,
+        valorMensalRaw,
+        topDeptsRaw,
+      ] = await Promise.all([
+        // 1. Total por etapa
+        prisma.$queryRaw<{ etapaAtual: string; count: bigint }[]>`
+          SELECT s."etapaAtual", COUNT(*) AS count
+          FROM solicitacoes s
+          WHERE 1=1
+          ${vis}
+          ${periodo}
+          GROUP BY s."etapaAtual"
+          ORDER BY s."etapaAtual"
+        `,
+
+        // 2. Atrasadas por etapa (SLA de 5 dias para etapas não-terminais)
+        prisma.$queryRaw<{ etapaAtual: string; count: bigint }[]>`
+          SELECT s."etapaAtual", COUNT(*) AS count
+          FROM solicitacoes s
+          WHERE s."etapaAtual" NOT IN ('CONCLUIDA','REPROVADA','CANCELADA')
+            AND s."etapaIniciadaEm" < ${new Date(Date.now() - SLA_MS)}
+          ${vis}
+          ${periodo}
+          GROUP BY s."etapaAtual"
+          ORDER BY s."etapaAtual"
+        `,
+
+        // 3. Tempo médio de aprovação: primeira submissão → conclusão (em horas)
+        prisma.$queryRaw<{ horas: number | null }[]>`
+          SELECT AVG(
+            EXTRACT(EPOCH FROM (h_fim."criadoEm" - h_ini."criadoEm")) / 3600.0
+          ) AS horas
+          FROM solicitacoes s
+          JOIN historico_etapas h_ini
+            ON h_ini."solicitacaoId" = s.id
+            AND h_ini."etapaOrigem" = 'RASCUNHO'
+            AND h_ini."etapaDestino" = 'APROVACAO_GESTOR'
+          JOIN historico_etapas h_fim
+            ON h_fim."solicitacaoId" = s.id
+            AND h_fim."etapaDestino" = 'CONCLUIDA'
+          WHERE s."etapaAtual" = 'CONCLUIDA'
+          ${vis}
+          ${periodo}
+        `,
+
+        // 4. Valor aprovado por mês nos últimos 6 meses (ou período do filtro)
+        prisma.$queryRaw<{ mes: Date; total: unknown }[]>`
+          SELECT DATE_TRUNC('month', s."criadoEm") AS mes,
+                 SUM(c."valorTotal") AS total
+          FROM solicitacoes s
+          JOIN cotacoes c ON c."solicitacaoId" = s.id AND c.selecionada = true
+          WHERE s."etapaAtual" = 'CONCLUIDA'
+            AND s."criadoEm" BETWEEN ${inicioValorMensal} AND ${fimValorMensal}
+          ${vis}
+          GROUP BY mes
+          ORDER BY mes ASC
+        `,
+
+        // 5. Top 5 departamentos por valor aprovado
+        prisma.$queryRaw<{ id: string; nome: string; total: unknown }[]>`
+          SELECT d.id, d.nome, SUM(c."valorTotal") AS total
+          FROM solicitacoes s
+          JOIN departamentos d ON d.id = s."departamentoId"
+          JOIN cotacoes c ON c."solicitacaoId" = s.id AND c.selecionada = true
+          WHERE s."etapaAtual" = 'CONCLUIDA'
+          ${vis}
+          ${periodo}
+          GROUP BY d.id, d.nome
+          ORDER BY total DESC
+          LIMIT 5
+        `,
+      ]);
+
+      return {
+        totalPorEtapa: totalPorEtapaRaw.map((r) => ({ etapa: r.etapaAtual, total: Number(r.count) })),
+        atrasadasPorEtapa: atrasadasPorEtapaRaw.map((r) => ({ etapa: r.etapaAtual, total: Number(r.count) })),
+        tempoMedioAprovacaoHoras: tempoMedioRaw[0]?.horas != null ? Number(tempoMedioRaw[0].horas) : null,
+        valorAprovadoPorMes: valorMensalRaw.map((r) => ({
+          mes: (r.mes as Date).toISOString().slice(0, 7),
+          total: Number(r.total),
+        })),
+        topDepartamentos: topDeptsRaw.map((r) => ({
+          id: r.id,
+          nome: r.nome,
+          total: Number(r.total),
+        })),
+      };
+    },
+  };
+}
