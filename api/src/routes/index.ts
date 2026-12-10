@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import type { Dependencias } from '../app.js';
 import { criarAuthRoutes } from './auth.routes.js';
+import { criarCotacaoRoutes } from './cotacao.routes.js';
+import { criarDepartamentoRoutes } from './departamento.routes.js';
 import { criarHealthRoutes } from './health.routes.js';
 import { criarSolicitacaoRoutes } from './solicitacao.routes.js';
 
@@ -10,6 +12,8 @@ export function criarRotas(deps: Dependencias): Router {
   router.use('/health', criarHealthRoutes(deps.healthService));
   router.use('/auth', criarAuthRoutes(deps.authService));
   router.use('/solicitacoes', criarSolicitacaoRoutes(deps.solicitacaoService));
+  router.use('/solicitacoes/:id/cotacoes', criarCotacaoRoutes(deps.cotacaoService));
+  router.use('/departamentos', criarDepartamentoRoutes(deps.departamentoService));
 
   return router;
 }

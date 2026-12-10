@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { criarApp } from '../src/app.js';
 import { criarHealthService } from '../src/services/health.service.js';
 import { criarAuthService } from '../src/services/auth.service.js';
+import type { CotacaoService } from '../src/services/cotacao.service.js';
+import type { DepartamentoService } from '../src/services/departamento.service.js';
 import type { SolicitacaoService } from '../src/services/solicitacao.service.js';
 import type { UsuarioRepository } from '../src/repositories/usuario.repository.js';
 import { hashearSenha } from '../src/lib/hash.js';
@@ -20,11 +22,24 @@ const solicitacaoServiceStub: SolicitacaoService = {
   removerItem: async () => ({}),
 };
 
+const departamentoServiceStub: DepartamentoService = {
+  listar: async () => [],
+  buscarPorId: async () => ({}),
+};
+
+const cotacaoServiceStub: CotacaoService = {
+  listar: async () => [],
+  criar: async () => ({}),
+  selecionar: async () => ({}),
+};
+
 async function appComRepo(repo: UsuarioRepository) {
   return criarApp({
     healthService: criarHealthService(healthRepo),
     authService: criarAuthService(repo),
     solicitacaoService: solicitacaoServiceStub,
+    departamentoService: departamentoServiceStub,
+    cotacaoService: cotacaoServiceStub,
   });
 }
 

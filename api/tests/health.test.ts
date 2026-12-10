@@ -8,6 +8,8 @@ import { rotaNaoEncontrada, tratarErros } from '../src/middlewares/error-handler
 import type { HealthRepository } from '../src/repositories/health.repository.js';
 import { criarHealthService } from '../src/services/health.service.js';
 import type { AuthService } from '../src/services/auth.service.js';
+import type { CotacaoService } from '../src/services/cotacao.service.js';
+import type { DepartamentoService } from '../src/services/departamento.service.js';
 import type { SolicitacaoService } from '../src/services/solicitacao.service.js';
 
 const authServiceStub: AuthService = {
@@ -23,8 +25,25 @@ const solicitacaoServiceStub: SolicitacaoService = {
   removerItem: async () => ({}),
 };
 
+const departamentoServiceStub: DepartamentoService = {
+  listar: async () => [],
+  buscarPorId: async () => ({}),
+};
+
+const cotacaoServiceStub: CotacaoService = {
+  listar: async () => [],
+  criar: async () => ({}),
+  selecionar: async () => ({}),
+};
+
 function appComBanco(repo: HealthRepository) {
-  return criarApp({ healthService: criarHealthService(repo), authService: authServiceStub, solicitacaoService: solicitacaoServiceStub });
+  return criarApp({
+    healthService: criarHealthService(repo),
+    authService: authServiceStub,
+    solicitacaoService: solicitacaoServiceStub,
+    departamentoService: departamentoServiceStub,
+    cotacaoService: cotacaoServiceStub,
+  });
 }
 
 describe('GET /api/health', () => {
