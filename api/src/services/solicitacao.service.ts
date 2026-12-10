@@ -1,4 +1,5 @@
-import type { Perfil } from '../generated/prisma/enums.js';
+import type { Etapa, Perfil } from '../generated/prisma/enums.js';
+import type { Prisma } from '../generated/prisma/client.js';
 import { AppError } from '../errors/app-error.js';
 import type { CriarSolicitacaoInput, FiltrosListagem, PaginaListagem, SolicitacaoRepository } from '../repositories/solicitacao.repository.js';
 import type { UsuarioRepository } from '../repositories/usuario.repository.js';
@@ -23,11 +24,42 @@ export interface ItemInput {
 
 export interface SolicitacaoService {
   criar(dados: Omit<CriarSolicitacaoInput, 'solicitanteId' | 'departamentoId'>, usuario: UsuarioReq): Promise<unknown>;
-  buscarPorId(id: string): Promise<unknown>;
-  listar(filtros?: FiltrosListagem): Promise<PaginaListagem>;
+  buscarPorId(id: string, usuario: UsuarioReq): Promise<unknown>;
+  listar(filtros: FiltrosListagem, usuario: UsuarioReq): Promise<PaginaListagem>;
   transicionar(id: string, corpo: CorpoTransicao, usuario: UsuarioReq): Promise<unknown>;
   adicionarItem(solicitacaoId: string, item: ItemInput, usuario: UsuarioReq): Promise<unknown>;
   removerItem(solicitacaoId: string, itemId: string, usuario: UsuarioReq): Promise<unknown>;
+}
+
+/**
+ * Etapas acessíveis a partir de COTACAO (incluindo ela mesma).
+ * COMPRAS enxerga solicitações que estejam ou já tenham passado por COTACAO.
+ */
+const ETAPAS_A_PARTIR_DE_COTACAO: Etapa[] = [
+  'COTACAO', 'APROVACAO_FINANCEIRA', 'CONCLUIDA', 'REPROVADA', 'CANCELADA',
+];
+
+/**
+ * Etapas acessíveis a partir de APROVACAO_FINANCEIRA (incluindo ela mesma).
+ * FINANCEIRO enxerga solicitações que estejam ou já tenham passado por APROVACAO_FINANCEIRA.
+ */
+const ETAPAS_A_PARTIR_DE_FINANCEIRO: Etapa[] = [
+  'APROVACAO_FINANCEIRA', 'CONCLUIDA', 'REPROVADA', 'CANCELADA',
+];
+
+async function calcularWhereVisibilidade(
+  usuario: UsuarioReq,
+  usuarioRepo: UsuarioRepository,
+): Promise<Prisma.SolicitacaoWhereInput> {
+  if (usuario.perfil === 'ADMIN') return {};
+  if (usuario.perfil === 'SOLICITANTE') return { solicitanteId: usuario.id };
+  if (usuario.perfil === 'COMPRAS') return { etapaAtual: { in: ETAPAS_A_PARTIR_DE_COTACAO } };
+  if (usuario.perfil === 'FINANCEIRO') return { etapaAtual: { in: ETAPAS_A_PARTIR_DE_FINANCEIRO } };
+
+  // GESTOR: vê apenas o próprio departamento
+  const u = await usuarioRepo.buscarPorId(usuario.id);
+  if (!u?.departamentoId) return { id: { in: [] } };
+  return { departamentoId: u.departamentoId };
 }
 
 export function criarSolicitacaoService(
@@ -52,14 +84,17 @@ export function criarSolicitacaoService(
       });
     },
 
-    async buscarPorId(id) {
-      const sol = await solicitacaoRepo.buscarComDetalhes(id);
+    async buscarPorId(id, usuario) {
+      const whereVisibilidade = await calcularWhereVisibilidade(usuario, usuarioRepo);
+      const sol = await solicitacaoRepo.buscarComDetalhes(id, whereVisibilidade);
+      // 404 (não 403) para não revelar que a solicitação existe
       if (!sol) throw new AppError(404, 'Solicitação não encontrada', 'NAO_ENCONTRADO');
       return sol;
     },
 
-    listar(filtros) {
-      return solicitacaoRepo.listar(filtros);
+    async listar(filtros, usuario) {
+      const _whereVisibilidade = await calcularWhereVisibilidade(usuario, usuarioRepo);
+      return solicitacaoRepo.listar({ ...filtros, _whereVisibilidade });
     },
 
     async transicionar(id, { acao, motivo, comentario }, usuario) {

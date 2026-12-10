@@ -443,17 +443,18 @@ describe('404', () => {
 });
 
 // ---------------------------------------------------------------------------
-// GET /api/solicitacoes — filtros, busca e paginação
+// GET /api/solicitacoes — filtros, busca e paginação (formato { data, meta })
 // ---------------------------------------------------------------------------
 describe('GET /api/solicitacoes — filtros e paginação', () => {
-  it('retorna envelope com dados, total, pagina e totalPaginas', async () => {
+  it('retorna envelope com data e meta { page, pageSize, total, totalPages }', async () => {
     await criarSolicitacao(tokens.alice);
     const res = await request(app).get('/api/solicitacoes').set('Authorization', `Bearer ${tokens.alice}`);
     expect(res.status).toBe(200);
-    expect(typeof res.body.total).toBe('number');
-    expect(typeof res.body.pagina).toBe('number');
-    expect(typeof res.body.totalPaginas).toBe('number');
-    expect(Array.isArray(res.body.dados)).toBe(true);
+    expect(Array.isArray(res.body.data)).toBe(true);
+    expect(typeof res.body.meta.total).toBe('number');
+    expect(typeof res.body.meta.page).toBe('number');
+    expect(typeof res.body.meta.totalPages).toBe('number');
+    expect(typeof res.body.meta.pageSize).toBe('number');
   });
 
   it('filtra por etapa=RASCUNHO — retorna apenas rascunhos', async () => {
@@ -466,26 +467,27 @@ describe('GET /api/solicitacoes — filtros e paginação', () => {
       .set('Authorization', `Bearer ${tokens.alice}`);
 
     expect(res.status).toBe(200);
-    const dados = res.body.dados as { etapaAtual: string }[];
-    expect(dados.every((s) => s.etapaAtual === 'RASCUNHO')).toBe(true);
+    const data = res.body.data as { etapaAtual: string }[];
+    expect(data.every((s) => s.etapaAtual === 'RASCUNHO')).toBe(true);
+    expect(data.length).toBeGreaterThanOrEqual(1);
   });
 
-  it('busca por texto no título (?q=) — retorna resultado correspondente', async () => {
+  it('busca por texto no título (?busca=) — retorna resultado correspondente', async () => {
     await request(app)
       .post('/api/solicitacoes')
       .set('Authorization', `Bearer ${tokens.alice}`)
       .send({ titulo: 'Notebook ergonômico', justificativa: 'Para trabalho remoto', itens: [{ descricao: 'x', quantidade: 1, valorUnitarioEstimado: 10 }] });
 
     const res = await request(app)
-      .get('/api/solicitacoes?q=Notebook')
+      .get('/api/solicitacoes?busca=Notebook')
       .set('Authorization', `Bearer ${tokens.alice}`);
 
     expect(res.status).toBe(200);
-    const dados = res.body.dados as { titulo: string }[];
-    expect(dados.some((s) => s.titulo.includes('Notebook'))).toBe(true);
+    const data = res.body.data as { titulo: string }[];
+    expect(data.some((s) => s.titulo.includes('Notebook'))).toBe(true);
   });
 
-  it('paginação: pageSize=1 retorna 1 item e totalPaginas > 1 quando há mais', async () => {
+  it('paginação: pageSize=1 retorna 1 item e totalPages > 1 quando há mais', async () => {
     await criarSolicitacao(tokens.alice);
     await criarSolicitacao(tokens.alice);
 
@@ -494,8 +496,8 @@ describe('GET /api/solicitacoes — filtros e paginação', () => {
       .set('Authorization', `Bearer ${tokens.alice}`);
 
     expect(res.status).toBe(200);
-    expect((res.body.dados as unknown[]).length).toBe(1);
-    expect(res.body.totalPaginas).toBeGreaterThanOrEqual(2);
+    expect((res.body.data as unknown[]).length).toBe(1);
+    expect(res.body.meta.totalPages).toBeGreaterThanOrEqual(2);
   });
 
   it('página 2 retorna conjunto diferente da página 1', async () => {
@@ -510,14 +512,196 @@ describe('GET /api/solicitacoes — filtros e paginação', () => {
       .get('/api/solicitacoes?pageSize=1&page=2&etapa=RASCUNHO')
       .set('Authorization', `Bearer ${tokens.alice}`);
 
-    const id1 = (p1.body.dados as { id: string }[])[0]?.id;
-    const id2 = (p2.body.dados as { id: string }[])[0]?.id;
-    expect(id1).not.toBe(id2);
+    const idP1 = (p1.body.data as { id: string }[])[0]?.id;
+    const idP2 = (p2.body.data as { id: string }[])[0]?.id;
+    expect(idP1).not.toBe(idP2);
   });
 
   it('sem token → 401', async () => {
     const res = await request(app).get('/api/solicitacoes');
     expect(res.status).toBe(401);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// GET /api/solicitacoes — visibilidade por perfil
+// ---------------------------------------------------------------------------
+describe('GET /api/solicitacoes — visibilidade por perfil', () => {
+  it('SOLICITANTE vê apenas suas próprias solicitações', async () => {
+    const id = await criarSolicitacao(tokens.alice);
+    const res = await request(app).get('/api/solicitacoes').set('Authorization', `Bearer ${tokens.alice}`);
+    expect(res.status).toBe(200);
+    const data = res.body.data as { id: string }[];
+    expect(data.some((s) => s.id === id)).toBe(true);
+  });
+
+  it('GESTOR vê as solicitações do seu departamento', async () => {
+    const id = await criarSolicitacao(tokens.alice); // Alice está no dept de Bob
+    const res = await request(app).get('/api/solicitacoes').set('Authorization', `Bearer ${tokens.bob}`);
+    expect(res.status).toBe(200);
+    const data = res.body.data as { id: string }[];
+    expect(data.some((s) => s.id === id)).toBe(true);
+  });
+
+  it('COMPRAS não enxerga solicitações em RASCUNHO ou APROVACAO_GESTOR', async () => {
+    await criarSolicitacao(tokens.alice); // RASCUNHO
+    const res = await request(app).get('/api/solicitacoes').set('Authorization', `Bearer ${tokens.carol}`);
+    expect(res.status).toBe(200);
+    const data = res.body.data as { etapaAtual: string }[];
+    expect(data.every((s) => !['RASCUNHO', 'APROVACAO_GESTOR'].includes(s.etapaAtual))).toBe(true);
+  });
+
+  it('COMPRAS vê solicitações em COTACAO ou posterior', async () => {
+    const id = await criarSolicitacao(tokens.alice);
+    await avancarAte(id, 'COTACAO');
+    const res = await request(app).get('/api/solicitacoes').set('Authorization', `Bearer ${tokens.carol}`);
+    expect(res.status).toBe(200);
+    const data = res.body.data as { id: string }[];
+    expect(data.some((s) => s.id === id)).toBe(true);
+  });
+
+  it('FINANCEIRO não vê solicitações antes de APROVACAO_FINANCEIRA', async () => {
+    const id = await criarSolicitacao(tokens.alice);
+    await avancarAte(id, 'COTACAO');
+    const res = await request(app).get('/api/solicitacoes').set('Authorization', `Bearer ${tokens.dan}`);
+    expect(res.status).toBe(200);
+    const data = res.body.data as { id: string }[];
+    // solicitação ainda na COTACAO — FINANCEIRO não pode ver
+    expect(data.every((s) => s.id !== id)).toBe(true);
+  });
+
+  it('FINANCEIRO vê solicitações em APROVACAO_FINANCEIRA ou posterior', async () => {
+    const id = await criarSolicitacao(tokens.alice);
+    await avancarAte(id, 'APROVACAO_FINANCEIRA');
+    const res = await request(app).get('/api/solicitacoes').set('Authorization', `Bearer ${tokens.dan}`);
+    expect(res.status).toBe(200);
+    const data = res.body.data as { id: string }[];
+    expect(data.some((s) => s.id === id)).toBe(true);
+  });
+
+  it('ADMIN vê todas as solicitações do sistema', async () => {
+    const id = await criarSolicitacao(tokens.alice);
+    const res = await request(app).get('/api/solicitacoes').set('Authorization', `Bearer ${tokens.admin}`);
+    expect(res.status).toBe(200);
+    const data = res.body.data as { id: string }[];
+    expect(data.some((s) => s.id === id)).toBe(true);
+  });
+
+  it('buscar por id solicitação invisível ao perfil retorna 404 (não 403)', async () => {
+    const id = await criarSolicitacao(tokens.alice); // RASCUNHO
+    // Carol (COMPRAS) não pode ver RASCUNHO → 404
+    const res = await request(app)
+      .get(`/api/solicitacoes/${id}`)
+      .set('Authorization', `Bearer ${tokens.carol}`);
+    expect(res.status).toBe(404);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// GET /api/solicitacoes — novos filtros e validação de ordenação
+// ---------------------------------------------------------------------------
+describe('GET /api/solicitacoes — novos filtros e ordenação', () => {
+  it('ordenarPor com valor inválido → 422', async () => {
+    const res = await request(app)
+      .get('/api/solicitacoes?ordenarPor=invalido')
+      .set('Authorization', `Bearer ${tokens.alice}`);
+    expect(res.status).toBe(422);
+  });
+
+  it('pageSize acima de 100 → 422', async () => {
+    const res = await request(app)
+      .get('/api/solicitacoes?pageSize=101')
+      .set('Authorization', `Bearer ${tokens.alice}`);
+    expect(res.status).toBe(422);
+  });
+
+  it('page além do total retorna data vazia com meta correto', async () => {
+    await criarSolicitacao(tokens.alice);
+    const res = await request(app)
+      .get('/api/solicitacoes?page=9999')
+      .set('Authorization', `Bearer ${tokens.alice}`);
+    expect(res.status).toBe(200);
+    expect((res.body.data as unknown[]).length).toBe(0);
+    expect(res.body.meta.page).toBe(9999);
+  });
+
+  it('etapa com múltiplos valores retorna ambos', async () => {
+    const id1 = await criarSolicitacao(tokens.alice); // RASCUNHO
+    const id2 = await criarSolicitacao(tokens.alice);
+    await transicionar(tokens.alice, id2, { acao: 'SUBMETER' }); // APROVACAO_GESTOR
+
+    const res = await request(app)
+      .get('/api/solicitacoes?etapa=RASCUNHO&etapa=APROVACAO_GESTOR')
+      .set('Authorization', `Bearer ${tokens.alice}`);
+    expect(res.status).toBe(200);
+    const data = res.body.data as { id: string }[];
+    expect(data.some((s) => s.id === id1)).toBe(true);
+    expect(data.some((s) => s.id === id2)).toBe(true);
+  });
+
+  it('filtro por período criadoDe/criadoAte inclui solicitação criada hoje', async () => {
+    const id = await criarSolicitacao(tokens.alice);
+    const ontem = new Date(Date.now() - 86400000).toISOString();
+    const amanha = new Date(Date.now() + 86400000).toISOString();
+
+    const res = await request(app)
+      .get(`/api/solicitacoes?criadoDe=${ontem}&criadoAte=${amanha}`)
+      .set('Authorization', `Bearer ${tokens.alice}`);
+    expect(res.status).toBe(200);
+    const data = res.body.data as { id: string }[];
+    expect(data.some((s) => s.id === id)).toBe(true);
+  });
+
+  it('busca por número da solicitação', async () => {
+    const id = await criarSolicitacao(tokens.alice);
+    const detalhes = await request(app)
+      .get(`/api/solicitacoes/${id}`)
+      .set('Authorization', `Bearer ${tokens.alice}`);
+    const numero = detalhes.body.numero as number;
+
+    const res = await request(app)
+      .get(`/api/solicitacoes?busca=${numero}`)
+      .set('Authorization', `Bearer ${tokens.alice}`);
+    expect(res.status).toBe(200);
+    const data = res.body.data as { id: string }[];
+    expect(data.some((s) => s.id === id)).toBe(true);
+  });
+
+  it('atrasadas=true retorna apenas etapas não-terminais com SLA vencido', async () => {
+    const idAtrasada = await criarSolicitacao(tokens.alice);
+    const idNormal = await criarSolicitacao(tokens.alice);
+
+    // Simula SLA vencido: 6 dias atrás
+    await prisma.solicitacao.update({
+      where: { id: idAtrasada },
+      data: { etapaIniciadaEm: new Date(Date.now() - 6 * 24 * 60 * 60 * 1000) },
+    });
+
+    const res = await request(app)
+      .get('/api/solicitacoes?atrasadas=true')
+      .set('Authorization', `Bearer ${tokens.alice}`);
+    expect(res.status).toBe(200);
+    const data = res.body.data as { id: string }[];
+    expect(data.some((s) => s.id === idAtrasada)).toBe(true);
+    expect(data.every((s) => s.id !== idNormal)).toBe(true);
+  });
+
+  it('ordenarPor=criadoEm&ordem=asc ordena do mais antigo para o mais novo', async () => {
+    const id1 = await criarSolicitacao(tokens.alice);
+    // Garante que id2 é mais recente forçando 1 ms de diferença
+    await new Promise((r) => setTimeout(r, 5));
+    const id2 = await criarSolicitacao(tokens.alice);
+
+    const res = await request(app)
+      .get('/api/solicitacoes?ordenarPor=criadoEm&ordem=asc')
+      .set('Authorization', `Bearer ${tokens.alice}`);
+    expect(res.status).toBe(200);
+    const data = res.body.data as { id: string }[];
+    const idx1 = data.findIndex((s) => s.id === id1);
+    const idx2 = data.findIndex((s) => s.id === id2);
+    expect(idx1).toBeGreaterThanOrEqual(0);
+    expect(idx2).toBeGreaterThanOrEqual(0);
+    expect(idx1).toBeLessThan(idx2);
   });
 });
 

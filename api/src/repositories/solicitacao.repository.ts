@@ -4,19 +4,24 @@ import type { PrismaClient } from '../generated/prisma/client.js';
 import { AppError } from '../errors/app-error.js';
 
 export interface FiltrosListagem {
-  etapa?: Etapa;
+  /** Cláusula de visibilidade calculada pelo service (nunca vem do HTTP direto) */
+  _whereVisibilidade?: Prisma.SolicitacaoWhereInput;
+  etapa?: Etapa[];
   solicitanteId?: string;
   departamentoId?: string;
-  q?: string;
+  criadoDe?: Date;
+  criadoAte?: Date;
+  atrasadas?: boolean;
+  busca?: string;
   page?: number;
   pageSize?: number;
+  ordenarPor?: 'criadoEm' | 'numero' | 'valorTotal' | 'prazoEtapaAtual';
+  ordem?: 'asc' | 'desc';
 }
 
 export interface PaginaListagem {
-  dados: unknown[];
-  total: number;
-  pagina: number;
-  totalPaginas: number;
+  data: unknown[];
+  meta: { page: number; pageSize: number; total: number; totalPages: number };
 }
 
 export interface CriarSolicitacaoInput {
@@ -60,9 +65,18 @@ export type SolicitacaoComDetalhes = NonNullable<
   }
 >;
 
+const INCLUDE_LISTAGEM = {
+  solicitante: { select: { id: true, nome: true } },
+  departamento: { select: { id: true, nome: true } },
+  _count: { select: { itens: true, cotacoes: true } },
+} as const;
+
+/** Atrasada = há mais de 5 dias na etapa atual (etapas não-terminais) */
+const SLA_MS = 5 * 24 * 60 * 60 * 1000;
+
 export interface SolicitacaoRepository {
   criar(input: CriarSolicitacaoInput): Promise<unknown>;
-  buscarComDetalhes(id: string): Promise<unknown | null>;
+  buscarComDetalhes(id: string, whereAdicional?: Prisma.SolicitacaoWhereInput): Promise<unknown | null>;
   buscarParaTransicao(id: string): Promise<{
     etapaAtual: Etapa;
     solicitanteId: string;
@@ -104,8 +118,11 @@ export function criarSolicitacaoRepository(prisma: PrismaClient): SolicitacaoRep
       });
     },
 
-    buscarComDetalhes(id) {
-      return prisma.solicitacao.findUnique({ where: { id }, include: INCLUDE_DETALHES });
+    buscarComDetalhes(id, whereAdicional) {
+      return prisma.solicitacao.findFirst({
+        where: { id, ...whereAdicional },
+        include: INCLUDE_DETALHES,
+      });
     },
 
     buscarParaTransicao(id) {
@@ -121,27 +138,106 @@ export function criarSolicitacaoRepository(prisma: PrismaClient): SolicitacaoRep
       });
     },
 
-    async listar({ etapa, solicitanteId, departamentoId, q, page = 1, pageSize = 20 } = {}) {
-      const where: Prisma.SolicitacaoWhereInput = {
-        ...(etapa ? { etapaAtual: etapa } : {}),
-        ...(solicitanteId ? { solicitanteId } : {}),
-        ...(departamentoId ? { departamentoId } : {}),
-        ...(q ? { OR: [{ titulo: { contains: q, mode: 'insensitive' } }, { justificativa: { contains: q, mode: 'insensitive' } }] } : {}),
-      };
+    async listar({
+      _whereVisibilidade,
+      etapa,
+      solicitanteId,
+      departamentoId,
+      criadoDe,
+      criadoAte,
+      atrasadas,
+      busca,
+      page = 1,
+      pageSize = 20,
+      ordenarPor = 'criadoEm',
+      ordem = 'desc',
+    } = {}) {
+      const conditions: Prisma.SolicitacaoWhereInput[] = [];
+
+      if (_whereVisibilidade && Object.keys(_whereVisibilidade).length > 0) {
+        conditions.push(_whereVisibilidade);
+      }
+      if (etapa?.length) conditions.push({ etapaAtual: { in: etapa } });
+      if (departamentoId) conditions.push({ departamentoId });
+      if (solicitanteId) conditions.push({ solicitanteId });
+      if (criadoDe ?? criadoAte) {
+        conditions.push({
+          criadoEm: {
+            ...(criadoDe ? { gte: criadoDe } : {}),
+            ...(criadoAte ? { lte: criadoAte } : {}),
+          },
+        });
+      }
+      if (atrasadas) {
+        conditions.push({
+          etapaAtual: { notIn: ['CONCLUIDA', 'REPROVADA', 'CANCELADA'] },
+          etapaIniciadaEm: { lt: new Date(Date.now() - SLA_MS) },
+        });
+      }
+      if (busca) {
+        const numBusca = parseInt(busca, 10);
+        const orConds: Prisma.SolicitacaoWhereInput[] = [
+          { titulo: { contains: busca, mode: 'insensitive' } },
+          { justificativa: { contains: busca, mode: 'insensitive' } },
+        ];
+        if (!isNaN(numBusca) && numBusca > 0) orConds.push({ numero: numBusca });
+        conditions.push({ OR: orConds });
+      }
+
+      const where: Prisma.SolicitacaoWhereInput =
+        conditions.length === 0 ? {}
+        : conditions.length === 1 ? (conditions[0] ?? {})
+        : { AND: conditions };
 
       const skip = (page - 1) * pageSize;
-      const include = {
-        solicitante: { select: { id: true, nome: true } },
-        departamento: { select: { id: true, nome: true } },
-        _count: { select: { itens: true, cotacoes: true } },
-      };
 
-      const [dados, total] = await prisma.$transaction([
-        prisma.solicitacao.findMany({ where, include, orderBy: { criadoEm: 'desc' }, skip, take: pageSize }),
+      // Ordenação por valorTotal: busca IDs com cotação selecionada em memória para ordenar
+      if (ordenarPor === 'valorTotal') {
+        const todasParaOrdenar = await prisma.solicitacao.findMany({
+          where,
+          select: {
+            id: true,
+            cotacoes: { where: { selecionada: true }, select: { valorTotal: true }, take: 1 },
+          },
+        });
+
+        todasParaOrdenar.sort((a, b) => {
+          const va = Number(a.cotacoes[0]?.valorTotal ?? 0);
+          const vb = Number(b.cotacoes[0]?.valorTotal ?? 0);
+          return ordem === 'asc' ? va - vb : vb - va;
+        });
+
+        const total = todasParaOrdenar.length;
+        const pageIds = todasParaOrdenar.slice(skip, skip + pageSize).map((s) => s.id);
+
+        if (pageIds.length === 0) {
+          return { data: [], meta: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) || 1 } };
+        }
+
+        const unordered = await prisma.solicitacao.findMany({
+          where: { id: { in: pageIds } },
+          include: INCLUDE_LISTAGEM,
+        });
+        const idIdx = new Map(pageIds.map((id, i) => [id, i]));
+        const data = [...unordered].sort((a, b) => (idIdx.get(a.id) ?? 0) - (idIdx.get(b.id) ?? 0));
+
+        return { data, meta: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) || 1 } };
+      }
+
+      const orderByMap: Record<string, Prisma.SolicitacaoOrderByWithRelationInput> = {
+        criadoEm: { criadoEm: ordem },
+        numero: { numero: ordem },
+        // prazoEtapaAtual: etapaIniciadaEm mais antiga = mais tempo na etapa atual
+        prazoEtapaAtual: { etapaIniciadaEm: ordem },
+      };
+      const orderBy = orderByMap[ordenarPor] ?? { criadoEm: 'desc' as const };
+
+      const [data, total] = await prisma.$transaction([
+        prisma.solicitacao.findMany({ where, include: INCLUDE_LISTAGEM, orderBy, skip, take: pageSize }),
         prisma.solicitacao.count({ where }),
       ]);
 
-      return { dados, total, pagina: page, totalPaginas: Math.ceil(total / pageSize) || 1 };
+      return { data, meta: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) || 1 } };
     },
 
     async transicionar({ id, etapaEsperada, novaEtapa, usuarioId, motivoReprovacao, comentario }) {

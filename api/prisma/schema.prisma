@@ -116,6 +116,7 @@ model Solicitacao {
   @@index([etapaAtual])
   @@index([solicitanteId])
   @@index([departamentoId])
+  @@index([criadoEm])
   @@map("solicitacoes")
 }
 

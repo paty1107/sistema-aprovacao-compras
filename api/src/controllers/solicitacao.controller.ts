@@ -1,13 +1,14 @@
 import type { NextFunction, Request, Response } from 'express';
 import { z } from 'zod';
 import type { FiltrosListagem } from '../repositories/solicitacao.repository.js';
-import type { Etapa } from '../generated/prisma/enums.js';
 import type { SolicitacaoService } from '../services/solicitacao.service.js';
 
-const ETAPAS_VALIDAS = new Set<string>([
+const ETAPAS = [
   'RASCUNHO', 'APROVACAO_GESTOR', 'COTACAO', 'APROVACAO_FINANCEIRA',
   'CONCLUIDA', 'REPROVADA', 'CANCELADA',
-]);
+] as const;
+
+const etapaEnum = z.enum(ETAPAS);
 
 const itemSchema = z.object({
   descricao: z.string().min(1, 'Descrição obrigatória'),
@@ -23,17 +24,29 @@ const criarSchema = z.object({
 
 const transicaoSchema = z.object({
   acao: z.enum([
-    'SUBMETER',
-    'CANCELAR',
-    'DEVOLVER',
-    'APROVAR_GESTOR',
-    'REPROVAR_GESTOR',
-    'AVANCAR_COTACAO',
-    'APROVAR_FINANCEIRO',
-    'REPROVAR_FINANCEIRO',
+    'SUBMETER', 'CANCELAR', 'DEVOLVER',
+    'APROVAR_GESTOR', 'REPROVAR_GESTOR',
+    'AVANCAR_COTACAO', 'APROVAR_FINANCEIRO', 'REPROVAR_FINANCEIRO',
   ]),
   motivo: z.string().optional(),
   comentario: z.string().optional(),
+});
+
+const listarQuerySchema = z.object({
+  etapa: z.preprocess(
+    (v) => (Array.isArray(v) ? v : v !== undefined ? [v] : undefined),
+    z.array(etapaEnum).optional(),
+  ),
+  departamentoId: z.string().uuid().optional(),
+  solicitanteId: z.string().uuid().optional(),
+  criadoDe: z.coerce.date().optional(),
+  criadoAte: z.coerce.date().optional(),
+  atrasadas: z.enum(['true', 'false']).optional().transform((v) => v === 'true'),
+  busca: z.string().max(200).optional(),
+  page: z.coerce.number().int().positive().optional().default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).optional().default(20),
+  ordenarPor: z.enum(['criadoEm', 'numero', 'valorTotal', 'prazoEtapaAtual']).optional(),
+  ordem: z.enum(['asc', 'desc']).optional().default('desc'),
 });
 
 export function criarSolicitacaoController(service: SolicitacaoService) {
@@ -50,17 +63,25 @@ export function criarSolicitacaoController(service: SolicitacaoService) {
 
     async listar(req: Request, res: Response, next: NextFunction): Promise<void> {
       try {
-        const { etapa, solicitanteId, departamentoId, q, page, pageSize } = req.query;
+        const parsed = listarQuerySchema.safeParse(req.query);
+        if (!parsed.success) {
+          res.status(422).json({ codigo: 'PARAMETROS_INVALIDOS', erros: parsed.error.flatten() });
+          return;
+        }
+        const {
+          etapa, departamentoId, solicitanteId,
+          criadoDe, criadoAte, atrasadas, busca,
+          page, pageSize, ordenarPor, ordem,
+        } = parsed.data;
 
-        const filtros: FiltrosListagem = {};
-        if (typeof etapa === 'string' && ETAPAS_VALIDAS.has(etapa)) filtros.etapa = etapa as Etapa;
-        if (typeof solicitanteId === 'string') filtros.solicitanteId = solicitanteId;
-        if (typeof departamentoId === 'string') filtros.departamentoId = departamentoId;
-        if (typeof q === 'string' && q.trim()) filtros.q = q.trim();
-        if (typeof page === 'string') filtros.page = Math.max(1, parseInt(page, 10) || 1);
-        if (typeof pageSize === 'string') filtros.pageSize = Math.min(100, Math.max(1, parseInt(pageSize, 10) || 20));
+        const filtros: FiltrosListagem = {
+          etapa, departamentoId, solicitanteId,
+          criadoDe, criadoAte,
+          atrasadas: atrasadas ?? false,
+          busca, page, pageSize, ordenarPor, ordem,
+        };
 
-        res.json(await service.listar(filtros));
+        res.json(await service.listar(filtros, req.usuario!));
       } catch (err) {
         next(err);
       }
@@ -69,7 +90,7 @@ export function criarSolicitacaoController(service: SolicitacaoService) {
     async buscarPorId(req: Request, res: Response, next: NextFunction): Promise<void> {
       try {
         const id = req.params['id'] as string;
-        const sol = await service.buscarPorId(id);
+        const sol = await service.buscarPorId(id, req.usuario!);
         res.json(sol);
       } catch (err) {
         next(err);
