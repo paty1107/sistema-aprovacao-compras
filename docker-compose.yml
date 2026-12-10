@@ -20,3 +20,4 @@ services:
 
 volumes:
   flowdesk_postgres_data:
+  flowdesk_uploads:

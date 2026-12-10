@@ -50,6 +50,11 @@ const INCLUDE_DETALHES = {
     orderBy: { criadoEm: 'asc' as const },
     include: { usuario: { select: { id: true, nome: true } } },
   },
+  // nomeArquivo (caminho interno) é omitido propositalmente — nunca expor o path de storage
+  anexos: {
+    select: { id: true, nomeOriginal: true, mimeType: true, tamanhoBytes: true, criadoEm: true },
+    orderBy: { criadoEm: 'asc' as const },
+  },
 } as const;
 
 /** Sentinel usado para sinalizar concorrência dentro de uma transaction. */

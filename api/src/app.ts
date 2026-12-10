@@ -7,6 +7,7 @@ import { logger } from './lib/logger.js';
 import { rotaNaoEncontrada, tratarErros } from './middlewares/error-handler.js';
 import { criarRotas } from './routes/index.js';
 import type { AuthService } from './services/auth.service.js';
+import type { AnexoService } from './services/anexo.service.js';
 import type { CotacaoService } from './services/cotacao.service.js';
 import type { DepartamentoService } from './services/departamento.service.js';
 import type { HealthService } from './services/health.service.js';
@@ -21,6 +22,7 @@ export interface Dependencias {
   departamentoService: DepartamentoService;
   cotacaoService: CotacaoService;
   painelService: PainelService;
+  anexoService: AnexoService;
 }
 
 export function criarApp(deps: Dependencias): Express {

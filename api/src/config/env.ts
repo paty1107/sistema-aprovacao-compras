@@ -10,6 +10,7 @@ const envSchema = z.object({
   CORS_ORIGIN: z.string().default('http://localhost:3000'),
   JWT_SECRET: z.string().min(16, 'JWT_SECRET deve ter ao menos 16 caracteres'),
   JWT_EXPIRES_IN: z.string().default('8h'),
+  UPLOADS_DIR: z.string().default('./uploads'),
 });
 
 export type Env = z.infer<typeof envSchema>;

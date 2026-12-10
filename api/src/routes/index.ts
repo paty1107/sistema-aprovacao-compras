@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import type { Dependencias } from '../app.js';
+import { criarAnexoRoutes } from './anexo.routes.js';
 import { criarAuthRoutes } from './auth.routes.js';
 import { criarCotacaoRoutes } from './cotacao.routes.js';
 import { criarDepartamentoRoutes } from './departamento.routes.js';
@@ -14,6 +15,7 @@ export function criarRotas(deps: Dependencias): Router {
   router.use('/auth', criarAuthRoutes(deps.authService));
   router.use('/solicitacoes', criarSolicitacaoRoutes(deps.solicitacaoService));
   router.use('/solicitacoes/:id/cotacoes', criarCotacaoRoutes(deps.cotacaoService));
+  router.use('/solicitacoes/:id/anexos', criarAnexoRoutes(deps.anexoService));
   router.use('/departamentos', criarDepartamentoRoutes(deps.departamentoService));
   router.use('/painel', criarPainelRoutes(deps.painelService));
 
