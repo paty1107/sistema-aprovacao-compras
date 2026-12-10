@@ -1,9 +1,11 @@
 import type { Perfil } from '../generated/prisma/enums.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { AppError } from '../errors/app-error.js';
+import { logger } from '../lib/logger.js';
 import type { CriarSolicitacaoInput, FiltrosListagem, PaginaListagem, SolicitacaoRepository } from '../repositories/solicitacao.repository.js';
 import type { UsuarioRepository } from '../repositories/usuario.repository.js';
 import { type AcaoTransicao, type EntradaTransicao, resolverTransicao } from './maquina-estados.js';
+import type { NotificacaoService } from './notificacao.service.js';
 
 export interface CorpoTransicao {
   acao: AcaoTransicao;
@@ -51,6 +53,8 @@ async function calcularWhereVisibilidade(
 export function criarSolicitacaoService(
   solicitacaoRepo: SolicitacaoRepository,
   usuarioRepo: UsuarioRepository,
+  notificacaoService?: NotificacaoService,
+  appUrl?: string,
 ): SolicitacaoService {
   return {
     async criar({ titulo, justificativa, itens }, usuario) {
@@ -118,6 +122,23 @@ export function criarSolicitacaoService(
 
       if (!resultado) {
         throw new AppError(409, 'Solicitação foi alterada simultaneamente, tente novamente', 'CONCORRENCIA');
+      }
+
+      // Fire-and-forget: deferir para o próximo tick do event loop garante que
+      // a conexão do $transaction já foi liberada de volta ao pool antes de
+      // qualquer query da notificação, evitando "client already executing a query".
+      if (notificacaoService && appUrl) {
+        setImmediate(() => {
+          notificacaoService.notificarTransicao(id, saida.novaEtapa, appUrl!, {
+            motivo: saida.motivoReprovacao,
+            comentario: saida.comentario,
+          }).catch((err: unknown) => {
+            logger.error(
+              { err, solicitacaoId: id, novaEtapa: saida.novaEtapa },
+              'Rejeição não capturada no fire-and-forget de notificação',
+            );
+          });
+        });
       }
 
       return resultado;

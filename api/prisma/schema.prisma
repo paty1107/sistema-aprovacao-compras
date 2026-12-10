@@ -37,6 +37,13 @@ enum Etapa {
 enum TipoNotificacao {
   PRAZO_PROXIMO
   PRAZO_ESTOURADO
+  TRANSICAO_APROVACAO_GESTOR
+  TRANSICAO_COTACAO
+  TRANSICAO_APROVACAO_FINANCEIRA
+  TRANSICAO_CONCLUIDA
+  TRANSICAO_REPROVADA
+  TRANSICAO_DEVOLVIDA
+  TRANSICAO_CANCELADA
 }
 
 // ---------------------------------------------------------------------------

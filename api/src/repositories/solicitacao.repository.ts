@@ -99,7 +99,10 @@ export interface SolicitacaoRepository {
 export function criarSolicitacaoRepository(prisma: PrismaClient): SolicitacaoRepository {
   return {
     async criar({ titulo, justificativa, solicitanteId, departamentoId, itens }) {
-      return prisma.$transaction(async (tx) => {
+      // A transação contém apenas writes. O findUnique com includes fica fora
+      // para evitar que o Prisma execute os sub-queries de includes em paralelo
+      // no mesmo PoolClient da transação (o que gera DeprecationWarning no pg@8).
+      const { id } = await prisma.$transaction(async (tx) => {
         const sol = await tx.solicitacao.create({
           data: {
             titulo,
@@ -108,6 +111,7 @@ export function criarSolicitacaoRepository(prisma: PrismaClient): SolicitacaoRep
             departamentoId,
             itens: { create: itens },
           },
+          select: { id: true },
         });
         await tx.historicoEtapa.create({
           data: {
@@ -117,8 +121,9 @@ export function criarSolicitacaoRepository(prisma: PrismaClient): SolicitacaoRep
             usuarioId: solicitanteId,
           },
         });
-        return tx.solicitacao.findUnique({ where: { id: sol.id }, include: INCLUDE_DETALHES });
+        return sol;
       });
+      return prisma.solicitacao.findUnique({ where: { id }, include: INCLUDE_DETALHES });
     },
 
     buscarComDetalhes(id, whereAdicional) {
@@ -251,7 +256,7 @@ export function criarSolicitacaoRepository(prisma: PrismaClient): SolicitacaoRep
         : null;
 
       try {
-        return await prisma.$transaction(async (tx) => {
+        await prisma.$transaction(async (tx) => {
           const { count } = await tx.solicitacao.updateMany({
             where: { id, etapaAtual: etapaEsperada },
             data: {
@@ -273,13 +278,14 @@ export function criarSolicitacaoRepository(prisma: PrismaClient): SolicitacaoRep
               comentario,
             },
           });
-
-          return tx.solicitacao.findUnique({ where: { id }, include: INCLUDE_DETALHES });
         });
       } catch (err) {
         if (err instanceof ConcorrenciaDetectada) return null;
         throw err;
       }
+      // findUnique com includes fica fora da transação para evitar sub-queries
+      // paralelos no mesmo PoolClient (DeprecationWarning no pg@8).
+      return prisma.solicitacao.findUnique({ where: { id }, include: INCLUDE_DETALHES });
     },
 
     async buscarLimiteDispensa() {

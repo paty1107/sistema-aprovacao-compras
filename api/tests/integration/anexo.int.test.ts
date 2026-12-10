@@ -24,6 +24,7 @@ import { criarHealthService } from '../../src/services/health.service.js';
 import { criarPainelService } from '../../src/services/painel.service.js';
 import { criarSolicitacaoService } from '../../src/services/solicitacao.service.js';
 import { criarLocalStorageService } from '../../src/services/storage.service.js';
+import { criarDependenciasDeTeste } from '../helpers/dependencias.js';
 import { PrismaClient } from '../../src/generated/prisma/client.js';
 
 // ---------------------------------------------------------------------------
@@ -178,15 +179,17 @@ beforeAll(async () => {
   const cotacaoRepo = criarCotacaoRepository(prisma);
   const solicitacaoService = criarSolicitacaoService(solicitacaoRepo, usuarioRepo);
 
-  app = criarApp({
-    healthService: criarHealthService(criarHealthRepository(prisma)),
-    authService: criarAuthService(usuarioRepo),
-    solicitacaoService,
-    departamentoService: criarDepartamentoService(criarDepartamentoRepository(prisma)),
-    cotacaoService: criarCotacaoService(cotacaoRepo, solicitacaoRepo),
-    painelService: criarPainelService(criarPainelRepository(prisma), usuarioRepo),
-    anexoService: criarAnexoService(criarAnexoRepository(prisma), solicitacaoService, storage),
-  });
+  app = criarApp(
+    criarDependenciasDeTeste({
+      healthService: criarHealthService(criarHealthRepository(prisma)),
+      authService: criarAuthService(usuarioRepo),
+      solicitacaoService,
+      departamentoService: criarDepartamentoService(criarDepartamentoRepository(prisma)),
+      cotacaoService: criarCotacaoService(cotacaoRepo, solicitacaoRepo),
+      painelService: criarPainelService(criarPainelRepository(prisma), usuarioRepo),
+      anexoService: criarAnexoService(criarAnexoRepository(prisma), solicitacaoService, storage),
+    }),
+  );
 
   tokens = {
     alice: await login(alice.email),

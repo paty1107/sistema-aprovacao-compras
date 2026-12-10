@@ -3,57 +3,20 @@ import { describe, expect, it } from 'vitest';
 import { criarApp } from '../src/app.js';
 import { criarHealthService } from '../src/services/health.service.js';
 import { criarAuthService } from '../src/services/auth.service.js';
-import type { CotacaoService } from '../src/services/cotacao.service.js';
-import type { DepartamentoService } from '../src/services/departamento.service.js';
-import type { PainelService } from '../src/services/painel.service.js';
-import type { SolicitacaoService } from '../src/services/solicitacao.service.js';
 import type { UsuarioRepository } from '../src/repositories/usuario.repository.js';
 import { hashearSenha } from '../src/lib/hash.js';
 import { assinarToken, verificarToken } from '../src/lib/jwt.js';
+import { criarDependenciasDeTeste } from './helpers/dependencias.js';
 
-// Repo de saúde mínimo para montar o app
 const healthRepo = { pingBanco: async () => {} };
 
-const solicitacaoServiceStub: SolicitacaoService = {
-  criar: async () => ({}),
-  buscarPorId: async () => ({}),
-  listar: async () => ({ data: [], meta: { page: 1, pageSize: 20, total: 0, totalPages: 1 } }),
-  transicionar: async () => ({}),
-  adicionarItem: async () => ({}),
-  removerItem: async () => ({}),
-};
-
-const departamentoServiceStub: DepartamentoService = {
-  listar: async () => [],
-  buscarPorId: async () => ({}),
-};
-
-const cotacaoServiceStub: CotacaoService = {
-  listar: async () => [],
-  criar: async () => ({}),
-  atualizar: async () => ({}),
-  selecionar: async () => ({}),
-};
-
-const painelServiceStub: PainelService = {
-  buscarMetricas: async () => ({
-    totalPorEtapa: [],
-    atrasadasPorEtapa: [],
-    tempoMedioAprovacaoHoras: null,
-    valorAprovadoPorMes: [],
-    topDepartamentos: [],
-  }),
-};
-
-async function appComRepo(repo: UsuarioRepository) {
-  return criarApp({
-    healthService: criarHealthService(healthRepo),
-    authService: criarAuthService(repo),
-    solicitacaoService: solicitacaoServiceStub,
-    departamentoService: departamentoServiceStub,
-    cotacaoService: cotacaoServiceStub,
-    painelService: painelServiceStub,
-  });
+function appComRepo(repo: UsuarioRepository) {
+  return criarApp(
+    criarDependenciasDeTeste({
+      healthService: criarHealthService(healthRepo),
+      authService: criarAuthService(repo),
+    }),
+  );
 }
 
 describe('POST /api/auth/login', () => {
@@ -71,7 +34,7 @@ describe('POST /api/auth/login', () => {
       }),
       buscarPorId: async () => null,
     };
-    const app = await appComRepo(repo);
+    const app = appComRepo(repo);
 
     const res = await request(app).post('/api/auth/login').send({ email: 'alice@example.com', senha: 'senha123' });
 
@@ -94,7 +57,7 @@ describe('POST /api/auth/login', () => {
       }),
       buscarPorId: async () => null,
     };
-    const app = await appComRepo(repo);
+    const app = appComRepo(repo);
 
     const res = await request(app).post('/api/auth/login').send({ email: 'alice@example.com', senha: 'errada' });
 
@@ -107,7 +70,7 @@ describe('POST /api/auth/login', () => {
       buscarPorEmail: async () => null,
       buscarPorId: async () => null,
     };
-    const app = await appComRepo(repo);
+    const app = appComRepo(repo);
 
     const res = await request(app).post('/api/auth/login').send({ email: 'naoexiste@example.com', senha: 'qualquer' });
 
@@ -129,7 +92,7 @@ describe('POST /api/auth/login', () => {
       }),
       buscarPorId: async () => null,
     };
-    const app = await appComRepo(repo);
+    const app = appComRepo(repo);
 
     const res = await request(app).post('/api/auth/login').send({ email: 'bob@example.com', senha: 'senha123' });
 
@@ -142,7 +105,7 @@ describe('POST /api/auth/login', () => {
       buscarPorEmail: async () => null,
       buscarPorId: async () => null,
     };
-    const app = await appComRepo(repo);
+    const app = appComRepo(repo);
 
     const res = await request(app).post('/api/auth/login').send({ email: 'nao-eh-email', senha: '123' });
 

@@ -7,56 +7,10 @@ import { AppError } from '../src/errors/app-error.js';
 import { rotaNaoEncontrada, tratarErros } from '../src/middlewares/error-handler.js';
 import type { HealthRepository } from '../src/repositories/health.repository.js';
 import { criarHealthService } from '../src/services/health.service.js';
-import type { AuthService } from '../src/services/auth.service.js';
-import type { CotacaoService } from '../src/services/cotacao.service.js';
-import type { DepartamentoService } from '../src/services/departamento.service.js';
-import type { PainelService } from '../src/services/painel.service.js';
-import type { SolicitacaoService } from '../src/services/solicitacao.service.js';
-
-const authServiceStub: AuthService = {
-  login: async () => ({ token: 'stub', usuario: { id: '', nome: '', email: '', perfil: 'SOLICITANTE' } }),
-};
-
-const solicitacaoServiceStub: SolicitacaoService = {
-  criar: async () => ({}),
-  buscarPorId: async () => ({}),
-  listar: async () => ({ data: [], meta: { page: 1, pageSize: 20, total: 0, totalPages: 1 } }),
-  transicionar: async () => ({}),
-  adicionarItem: async () => ({}),
-  removerItem: async () => ({}),
-};
-
-const departamentoServiceStub: DepartamentoService = {
-  listar: async () => [],
-  buscarPorId: async () => ({}),
-};
-
-const cotacaoServiceStub: CotacaoService = {
-  listar: async () => [],
-  criar: async () => ({}),
-  atualizar: async () => ({}),
-  selecionar: async () => ({}),
-};
-
-const painelServiceStub: PainelService = {
-  buscarMetricas: async () => ({
-    totalPorEtapa: [],
-    atrasadasPorEtapa: [],
-    tempoMedioAprovacaoHoras: null,
-    valorAprovadoPorMes: [],
-    topDepartamentos: [],
-  }),
-};
+import { criarDependenciasDeTeste } from './helpers/dependencias.js';
 
 function appComBanco(repo: HealthRepository) {
-  return criarApp({
-    healthService: criarHealthService(repo),
-    authService: authServiceStub,
-    solicitacaoService: solicitacaoServiceStub,
-    departamentoService: departamentoServiceStub,
-    cotacaoService: cotacaoServiceStub,
-    painelService: painelServiceStub,
-  });
+  return criarApp(criarDependenciasDeTeste({ healthService: criarHealthService(repo) }));
 }
 
 describe('GET /api/health', () => {

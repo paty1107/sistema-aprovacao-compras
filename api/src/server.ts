@@ -1,10 +1,16 @@
 import { criarApp } from './app.js';
 import { env } from './config/env.js';
 import { criarDependencias } from './container.js';
+import { registrarJobsSLA } from './jobs/sla.cron.js';
 import { logger } from './lib/logger.js';
 import { prisma } from './lib/prisma.js';
 
-const app = criarApp(criarDependencias());
+const deps = criarDependencias();
+const app = criarApp(deps);
+
+if (env.NODE_ENV !== 'test') {
+  registrarJobsSLA(deps.slaService);
+}
 
 const server = app.listen(env.PORT, () => {
   logger.info(`API FlowDesk ouvindo em http://localhost:${env.PORT}`);

@@ -16,7 +16,15 @@ export default async function setup() {
   adminUrl.search = '';
 
   const admin = new pg.Client({ connectionString: adminUrl.toString() });
-  await admin.connect();
+  try {
+    await admin.connect();
+  } catch (err) {
+    throw new Error(
+      `[global-setup] Banco de dados de teste inacessível em ${adminUrl.host}. ` +
+      `Inicie o serviço com "docker compose up -d postgres" e tente novamente.`,
+      { cause: err },
+    );
+  }
   try {
     const { rowCount } = await admin.query('SELECT 1 FROM pg_database WHERE datname = $1', [nomeBanco]);
     if (!rowCount) {
