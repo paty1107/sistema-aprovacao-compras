@@ -153,6 +153,99 @@ async function main() {
     update: {},
   });
 
+  // ---------------------------------------------------------------------------
+  // Solicitações de exemplo
+  // ---------------------------------------------------------------------------
+  const [alice, carol] = usuarios;
+  if (!alice || !carol) throw new Error('Usuários de exemplo não encontrados');
+
+  const agora = new Date();
+  const horas = (h: number) => new Date(agora.getTime() + h * 3_600_000);
+
+  // 1. Em APROVACAO_GESTOR — prazo no futuro (no prazo)
+  const sol1 = await prisma.solicitacao.upsert({
+    where: { numero: 1 },
+    create: {
+      numero: 1,
+      titulo: 'Notebooks para equipe de TI',
+      justificativa: '5 notebooks para onboarding do segundo semestre',
+      etapaAtual: 'APROVACAO_GESTOR',
+      etapaIniciadaEm: horas(-10),
+      prazoEtapaAtual: horas(14), // vence em 14 h (no prazo)
+      solicitanteId: alice.id,
+      departamentoId: deptTI.id,
+    },
+    update: {},
+  });
+  await prisma.historicoEtapa.upsert({
+    where: { id: `seed-h1-${sol1.id}`.slice(0, 36) },
+    create: { id: `seed-h1-${sol1.id}`.slice(0, 36), solicitacaoId: sol1.id, etapaOrigem: 'RASCUNHO', etapaDestino: 'APROVACAO_GESTOR', usuarioId: alice.id },
+    update: {},
+  });
+
+  // 2. Em APROVACAO_GESTOR — prazo vencido (atrasada)
+  const sol2 = await prisma.solicitacao.upsert({
+    where: { numero: 2 },
+    create: {
+      numero: 2,
+      titulo: 'Cadeiras ergonômicas',
+      justificativa: 'Substituição de cadeiras danificadas no setor RH',
+      etapaAtual: 'APROVACAO_GESTOR',
+      etapaIniciadaEm: horas(-48),
+      prazoEtapaAtual: horas(-24), // venceu há 24 h (atrasada)
+      solicitanteId: alice.id,
+      departamentoId: deptTI.id,
+    },
+    update: {},
+  });
+  await prisma.historicoEtapa.upsert({
+    where: { id: `seed-h2-${sol2.id}`.slice(0, 36) },
+    create: { id: `seed-h2-${sol2.id}`.slice(0, 36), solicitacaoId: sol2.id, etapaOrigem: 'RASCUNHO', etapaDestino: 'APROVACAO_GESTOR', usuarioId: alice.id },
+    update: {},
+  });
+
+  // 3. Em COTACAO — prazo vencido (atrasada)
+  const sol3 = await prisma.solicitacao.upsert({
+    where: { numero: 3 },
+    create: {
+      numero: 3,
+      titulo: 'Licenças de software de design',
+      justificativa: 'Renovação anual do pacote Adobe Creative Cloud',
+      etapaAtual: 'COTACAO',
+      etapaIniciadaEm: horas(-96),
+      prazoEtapaAtual: horas(-10), // venceu há 10 h (atrasada)
+      solicitanteId: alice.id,
+      departamentoId: deptTI.id,
+    },
+    update: {},
+  });
+  await prisma.historicoEtapa.upsert({
+    where: { id: `seed-h3a-${sol3.id}`.slice(0, 36) },
+    create: { id: `seed-h3a-${sol3.id}`.slice(0, 36), solicitacaoId: sol3.id, etapaOrigem: 'RASCUNHO', etapaDestino: 'APROVACAO_GESTOR', usuarioId: alice.id },
+    update: {},
+  });
+  await prisma.historicoEtapa.upsert({
+    where: { id: `seed-h3b-${sol3.id}`.slice(0, 36) },
+    create: { id: `seed-h3b-${sol3.id}`.slice(0, 36), solicitacaoId: sol3.id, etapaOrigem: 'APROVACAO_GESTOR', etapaDestino: 'COTACAO', usuarioId: alice.id },
+    update: {},
+  });
+
+  // 4. Em RASCUNHO — sem prazo (prazoEtapaAtual null, nunca atrasada)
+  await prisma.solicitacao.upsert({
+    where: { numero: 4 },
+    create: {
+      numero: 4,
+      titulo: 'Materiais de escritório',
+      justificativa: 'Papel, canetas e grampos para o trimestre',
+      etapaAtual: 'RASCUNHO',
+      etapaIniciadaEm: horas(-200), // antigo, mas sem prazo
+      prazoEtapaAtual: null,
+      solicitanteId: alice.id,
+      departamentoId: deptTI.id,
+    },
+    update: {},
+  });
+
   console.log('✓ Departamentos:', [deptTI, deptFinanceiro, deptCompras, deptRH].map((d) => d.nome).join(', '));
   console.log('✓ Usuários criados:');
   console.log(`    alice@flowdesk.local   → SOLICITANTE  (depto: TI)`);
@@ -163,6 +256,7 @@ async function main() {
   console.log(`    Senha de todos: ${SENHA_EXEMPLO}`);
   console.log('✓ SLA: Gestor 24h · Cotação 72h · Financeiro 24h');
   console.log('✓ Limite dispensa aprovação financeira: R$ 5.000,00');
+  console.log('✓ Solicitações de exemplo: #1 no prazo · #2 atrasada (gestor) · #3 atrasada (cotação) · #4 rascunho antigo sem prazo');
 }
 
 main()

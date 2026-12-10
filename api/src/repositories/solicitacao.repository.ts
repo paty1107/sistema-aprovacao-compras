@@ -71,8 +71,6 @@ const INCLUDE_LISTAGEM = {
   _count: { select: { itens: true, cotacoes: true } },
 } as const;
 
-/** Atrasada = há mais de 5 dias na etapa atual (etapas não-terminais) */
-const SLA_MS = 5 * 24 * 60 * 60 * 1000;
 
 export interface SolicitacaoRepository {
   criar(input: CriarSolicitacaoInput): Promise<unknown>;
@@ -169,10 +167,7 @@ export function criarSolicitacaoRepository(prisma: PrismaClient): SolicitacaoRep
         });
       }
       if (atrasadas) {
-        conditions.push({
-          etapaAtual: { notIn: ['CONCLUIDA', 'REPROVADA', 'CANCELADA'] },
-          etapaIniciadaEm: { lt: new Date(Date.now() - SLA_MS) },
-        });
+        conditions.push({ prazoEtapaAtual: { lt: new Date() } });
       }
       if (busca) {
         const numBusca = parseInt(busca, 10);
@@ -227,8 +222,7 @@ export function criarSolicitacaoRepository(prisma: PrismaClient): SolicitacaoRep
       const orderByMap: Record<string, Prisma.SolicitacaoOrderByWithRelationInput> = {
         criadoEm: { criadoEm: ordem },
         numero: { numero: ordem },
-        // prazoEtapaAtual: etapaIniciadaEm mais antiga = mais tempo na etapa atual
-        prazoEtapaAtual: { etapaIniciadaEm: ordem },
+        prazoEtapaAtual: { prazoEtapaAtual: ordem },
       };
       const orderBy = orderByMap[ordenarPor] ?? { criadoEm: 'desc' as const };
 
@@ -241,13 +235,24 @@ export function criarSolicitacaoRepository(prisma: PrismaClient): SolicitacaoRep
     },
 
     async transicionar({ id, etapaEsperada, novaEtapa, usuarioId, motivoReprovacao, comentario }) {
+      const ETAPAS_TERMINAIS: Etapa[] = ['CONCLUIDA', 'REPROVADA', 'CANCELADA'];
+      // Busca SLA fora da transação (leitura segura)
+      const slaConfig = (!ETAPAS_TERMINAIS.includes(novaEtapa) && novaEtapa !== 'RASCUNHO')
+        ? await prisma.configuracaoSLA.findUnique({ where: { etapa: novaEtapa } })
+        : null;
+      const agora = new Date();
+      const prazoEtapaAtual = slaConfig
+        ? new Date(agora.getTime() + slaConfig.prazoHoras * 3_600_000)
+        : null;
+
       try {
         return await prisma.$transaction(async (tx) => {
           const { count } = await tx.solicitacao.updateMany({
             where: { id, etapaAtual: etapaEsperada },
             data: {
               etapaAtual: novaEtapa,
-              etapaIniciadaEm: new Date(),
+              etapaIniciadaEm: agora,
+              prazoEtapaAtual,
               ...(motivoReprovacao != null ? { motivoReprovacao } : {}),
             },
           });

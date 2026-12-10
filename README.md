@@ -51,6 +51,25 @@ Os testes de integração usam um banco separado, `flowdesk_test` (no mesmo Post
 docker-compose), criado e migrado automaticamente antes da suíte. Para apontar para outro
 banco, defina `TEST_DATABASE_URL`.
 
+## Decisões técnicas
+
+### SLA e prazo por etapa
+
+Cada etapa não-terminal pode ter um prazo configurado em `ConfiguracaoSLA` (campo `prazoHoras`).
+Ao entrar numa nova etapa, o campo `prazoEtapaAtual` da solicitação é calculado uma única vez:
+
+```
+prazoEtapaAtual = momento da transição + SLA da nova etapa
+```
+
+**O prazo não muda se o SLA for alterado depois.** Isso é intencional: o prazo reflete o
+contrato vigente no momento em que a etapa começou. Alterar a configuração só afeta solicitações
+que ainda vão entrar naquela etapa.
+
+- `RASCUNHO` não tem SLA → `prazoEtapaAtual = null` (rascunhos nunca aparecem como atrasados).
+- Etapas terminais (`CONCLUIDA`, `REPROVADA`, `CANCELADA`) → `prazoEtapaAtual = null`.
+- O filtro `atrasadas=true` e o painel usam `prazoEtapaAtual < now`, aproveitando o índice da coluna.
+
 ## Estrutura da API
 
 ```

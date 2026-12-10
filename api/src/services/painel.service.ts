@@ -11,21 +11,19 @@ export interface PainelService {
   buscarMetricas(filtros: FiltrosConsultaPainel, usuario: UsuarioReq): Promise<PainelMetricas>;
 }
 
-const ETAPAS_A_PARTIR_DE_COTACAO = ['COTACAO', 'APROVACAO_FINANCEIRA', 'CONCLUIDA', 'REPROVADA', 'CANCELADA'];
-const ETAPAS_A_PARTIR_DE_FINANCEIRO = ['APROVACAO_FINANCEIRA', 'CONCLUIDA', 'REPROVADA', 'CANCELADA'];
-
 async function calcularFiltroVisibilidade(
   usuario: UsuarioReq,
   usuarioRepo: UsuarioRepository,
 ): Promise<FiltroVisibilidade> {
   if (usuario.perfil === 'ADMIN') return { tipo: 'admin' };
   if (usuario.perfil === 'SOLICITANTE') return { tipo: 'solicitante', id: usuario.id };
-  if (usuario.perfil === 'COMPRAS') return { tipo: 'etapas', etapas: ETAPAS_A_PARTIR_DE_COTACAO };
-  if (usuario.perfil === 'FINANCEIRO') return { tipo: 'etapas', etapas: ETAPAS_A_PARTIR_DE_FINANCEIRO };
+  // Usa o histórico para evitar mostrar REPROVADA/CANCELADA que nunca chegaram à etapa
+  if (usuario.perfil === 'COMPRAS') return { tipo: 'compras' };
+  if (usuario.perfil === 'FINANCEIRO') return { tipo: 'financeiro' };
 
   // GESTOR: apenas o próprio departamento
   const u = await usuarioRepo.buscarPorId(usuario.id);
-  if (!u?.departamentoId) return { tipo: 'etapas', etapas: [] };
+  if (!u?.departamentoId) return { tipo: 'nenhum' };
   return { tipo: 'departamento', id: u.departamentoId };
 }
 

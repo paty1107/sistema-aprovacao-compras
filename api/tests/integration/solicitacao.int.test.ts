@@ -595,6 +595,78 @@ describe('GET /api/solicitacoes — visibilidade por perfil', () => {
       .set('Authorization', `Bearer ${tokens.carol}`);
     expect(res.status).toBe(404);
   });
+
+  it('COMPRAS não vê solicitação reprovada pelo gestor (nunca chegou em COTACAO)', async () => {
+    const id = await criarSolicitacao(tokens.alice);
+    await transicionar(tokens.alice, id, { acao: 'SUBMETER' });
+    await transicionar(tokens.bob, id, { acao: 'REPROVAR_GESTOR', motivo: 'Sem orçamento' });
+
+    const resId = await request(app).get(`/api/solicitacoes/${id}`).set('Authorization', `Bearer ${tokens.carol}`);
+    expect(resId.status).toBe(404);
+
+    const resList = await request(app).get('/api/solicitacoes').set('Authorization', `Bearer ${tokens.carol}`);
+    const data = resList.body.data as { id: string }[];
+    expect(data.every((s) => s.id !== id)).toBe(true);
+  });
+
+  it('COMPRAS e FINANCEIRO não veem solicitação cancelada em APROVACAO_GESTOR', async () => {
+    const id = await criarSolicitacao(tokens.alice);
+    await transicionar(tokens.alice, id, { acao: 'SUBMETER' });
+    await transicionar(tokens.alice, id, { acao: 'CANCELAR' });
+
+    const resCarol = await request(app).get(`/api/solicitacoes/${id}`).set('Authorization', `Bearer ${tokens.carol}`);
+    expect(resCarol.status).toBe(404);
+
+    const resDan = await request(app).get(`/api/solicitacoes/${id}`).set('Authorization', `Bearer ${tokens.dan}`);
+    expect(resDan.status).toBe(404);
+  });
+
+  it('FINANCEIRO não vê solicitação concluída por dispensa (sem passar por APROVACAO_FINANCEIRA)', async () => {
+    const id = await criarSolicitacao(tokens.alice);
+    await transicionar(tokens.alice, id, { acao: 'SUBMETER' });
+    await transicionar(tokens.bob, id, { acao: 'APROVAR_GESTOR' });
+
+    // Cotação abaixo do limite (1000 < 5000) → dispensa aprovação financeira
+    await prisma.cotacao.create({
+      data: { solicitacaoId: id, fornecedor: 'Barato', valorTotal: 1000, prazoEntregaDias: 7, selecionada: true, criadoPorId: ids.carol },
+    });
+    await transicionar(tokens.carol, id, { acao: 'AVANCAR_COTACAO' }); // COTACAO → CONCLUIDA
+
+    const detalhes = await request(app).get(`/api/solicitacoes/${id}`).set('Authorization', `Bearer ${tokens.admin}`);
+    expect(detalhes.body.etapaAtual).toBe('CONCLUIDA');
+
+    // COMPRAS passou por COTACAO → vê
+    const resCarol = await request(app).get(`/api/solicitacoes/${id}`).set('Authorization', `Bearer ${tokens.carol}`);
+    expect(resCarol.status).toBe(200);
+
+    // FINANCEIRO nunca chegou em APROVACAO_FINANCEIRA → não vê
+    const resDan = await request(app).get(`/api/solicitacoes/${id}`).set('Authorization', `Bearer ${tokens.dan}`);
+    expect(resDan.status).toBe(404);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Segurança — SQL injection no filtro busca
+// ---------------------------------------------------------------------------
+describe('GET /api/solicitacoes — segurança', () => {
+  it('busca com payload de injeção SQL retorna 200 sem erro de banco', async () => {
+    await criarSolicitacao(tokens.alice);
+
+    const injecao = "'; DROP TABLE solicitacoes; --";
+    const res = await request(app)
+      .get(`/api/solicitacoes?busca=${encodeURIComponent(injecao)}`)
+      .set('Authorization', `Bearer ${tokens.alice}`);
+
+    expect(res.status).toBe(200);
+    expect(Array.isArray(res.body.data)).toBe(true);
+
+    // Tabela intacta: listagem normal ainda responde com dados
+    const resPos = await request(app)
+      .get('/api/solicitacoes')
+      .set('Authorization', `Bearer ${tokens.alice}`);
+    expect(resPos.status).toBe(200);
+    expect(resPos.body.meta.total).toBeGreaterThanOrEqual(1);
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -667,14 +739,17 @@ describe('GET /api/solicitacoes — novos filtros e ordenação', () => {
     expect(data.some((s) => s.id === id)).toBe(true);
   });
 
-  it('atrasadas=true retorna apenas etapas não-terminais com SLA vencido', async () => {
+  it('atrasadas=true retorna apenas solicitações com prazoEtapaAtual vencido', async () => {
+    // APROVACAO_GESTOR tem SLA (prazoEtapaAtual é definido na transição)
     const idAtrasada = await criarSolicitacao(tokens.alice);
+    await transicionar(tokens.alice, idAtrasada, { acao: 'SUBMETER' });
     const idNormal = await criarSolicitacao(tokens.alice);
+    await transicionar(tokens.alice, idNormal, { acao: 'SUBMETER' });
 
-    // Simula SLA vencido: 6 dias atrás
+    // Força prazo vencido na atrasada; prazo futuro já está na normal
     await prisma.solicitacao.update({
       where: { id: idAtrasada },
-      data: { etapaIniciadaEm: new Date(Date.now() - 6 * 24 * 60 * 60 * 1000) },
+      data: { prazoEtapaAtual: new Date(Date.now() - 1000) },
     });
 
     const res = await request(app)
@@ -684,6 +759,50 @@ describe('GET /api/solicitacoes — novos filtros e ordenação', () => {
     const data = res.body.data as { id: string }[];
     expect(data.some((s) => s.id === idAtrasada)).toBe(true);
     expect(data.every((s) => s.id !== idNormal)).toBe(true);
+  });
+
+  it('RASCUNHO não aparece em atrasadas=true mesmo sendo antigo (prazoEtapaAtual null)', async () => {
+    const id = await criarSolicitacao(tokens.alice); // fica em RASCUNHO
+    // RASCUNHO não tem SLA → prazoEtapaAtual null → nunca atrasado
+    const res = await request(app)
+      .get('/api/solicitacoes?atrasadas=true')
+      .set('Authorization', `Bearer ${tokens.alice}`);
+    expect(res.status).toBe(200);
+    const data = res.body.data as { id: string }[];
+    expect(data.every((s) => s.id !== id)).toBe(true);
+  });
+
+  it('etapas terminais têm prazoEtapaAtual null na resposta', async () => {
+    const id = await criarSolicitacao(tokens.alice);
+    await transicionar(tokens.alice, id, { acao: 'CANCELAR' }); // RASCUNHO → CANCELADA
+
+    const res = await request(app)
+      .get(`/api/solicitacoes/${id}`)
+      .set('Authorization', `Bearer ${tokens.alice}`);
+    expect(res.status).toBe(200);
+    expect(res.body.prazoEtapaAtual).toBeNull();
+  });
+
+  it('prazoEtapaAtual é recalculado ao reenviar após devolução para RASCUNHO', async () => {
+    const id = await criarSolicitacao(tokens.alice);
+    await transicionar(tokens.alice, id, { acao: 'SUBMETER' }); // → APROVACAO_GESTOR
+
+    // Força prazo vencido
+    await prisma.solicitacao.update({ where: { id }, data: { prazoEtapaAtual: new Date(Date.now() - 1_000) } });
+    const resAtrasada = await request(app).get('/api/solicitacoes?atrasadas=true').set('Authorization', `Bearer ${tokens.alice}`);
+    expect(resAtrasada.body.data.some((s: { id: string }) => s.id === id)).toBe(true);
+
+    // Gestor devolve → RASCUNHO, prazoEtapaAtual vira null
+    await transicionar(tokens.bob, id, { acao: 'DEVOLVER', comentario: 'Ajuste necessário' });
+    const resRascunho = await request(app).get('/api/solicitacoes?atrasadas=true').set('Authorization', `Bearer ${tokens.alice}`);
+    expect(resRascunho.body.data.every((s: { id: string }) => s.id !== id)).toBe(true);
+
+    // Alice reenvia → novo prazo no futuro
+    await transicionar(tokens.alice, id, { acao: 'SUBMETER' });
+    const detalhes = await request(app).get(`/api/solicitacoes/${id}`).set('Authorization', `Bearer ${tokens.alice}`);
+    const prazo = new Date(detalhes.body.prazoEtapaAtual as string).getTime();
+    expect(prazo).toBeGreaterThan(Date.now());
+    expect(prazo).toBeLessThan(Date.now() + 73 * 3_600_000); // ≤ 73 h (SLA 72 h + margem)
   });
 
   it('ordenarPor=criadoEm&ordem=asc ordena do mais antigo para o mais novo', async () => {

@@ -41,6 +41,15 @@ export default async function setup() {
       VALUES (1, 5000, NOW())
       ON CONFLICT (id) DO NOTHING
     `);
+    // SLA por etapa — RASCUNHO não tem SLA (prazoEtapaAtual fica null)
+    await db.query(`
+      INSERT INTO configuracoes_sla (etapa, "prazoHoras", "atualizadoEm")
+      VALUES
+        ('APROVACAO_GESTOR',       72, NOW()),
+        ('COTACAO',               240, NOW()),
+        ('APROVACAO_FINANCEIRA',   72, NOW())
+      ON CONFLICT (etapa) DO NOTHING
+    `);
   } finally {
     await db.end();
   }

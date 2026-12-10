@@ -1,4 +1,4 @@
-import type { Etapa, Perfil } from '../generated/prisma/enums.js';
+import type { Perfil } from '../generated/prisma/enums.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { AppError } from '../errors/app-error.js';
 import type { CriarSolicitacaoInput, FiltrosListagem, PaginaListagem, SolicitacaoRepository } from '../repositories/solicitacao.repository.js';
@@ -31,30 +31,16 @@ export interface SolicitacaoService {
   removerItem(solicitacaoId: string, itemId: string, usuario: UsuarioReq): Promise<unknown>;
 }
 
-/**
- * Etapas acessíveis a partir de COTACAO (incluindo ela mesma).
- * COMPRAS enxerga solicitações que estejam ou já tenham passado por COTACAO.
- */
-const ETAPAS_A_PARTIR_DE_COTACAO: Etapa[] = [
-  'COTACAO', 'APROVACAO_FINANCEIRA', 'CONCLUIDA', 'REPROVADA', 'CANCELADA',
-];
-
-/**
- * Etapas acessíveis a partir de APROVACAO_FINANCEIRA (incluindo ela mesma).
- * FINANCEIRO enxerga solicitações que estejam ou já tenham passado por APROVACAO_FINANCEIRA.
- */
-const ETAPAS_A_PARTIR_DE_FINANCEIRO: Etapa[] = [
-  'APROVACAO_FINANCEIRA', 'CONCLUIDA', 'REPROVADA', 'CANCELADA',
-];
-
 async function calcularWhereVisibilidade(
   usuario: UsuarioReq,
   usuarioRepo: UsuarioRepository,
 ): Promise<Prisma.SolicitacaoWhereInput> {
   if (usuario.perfil === 'ADMIN') return {};
   if (usuario.perfil === 'SOLICITANTE') return { solicitanteId: usuario.id };
-  if (usuario.perfil === 'COMPRAS') return { etapaAtual: { in: ETAPAS_A_PARTIR_DE_COTACAO } };
-  if (usuario.perfil === 'FINANCEIRO') return { etapaAtual: { in: ETAPAS_A_PARTIR_DE_FINANCEIRO } };
+  // Usa o histórico para garantir que a solicitação de fato chegou à etapa,
+  // evitando mostrar REPROVADA/CANCELADA que nunca saíram de RASCUNHO/APROVACAO_GESTOR.
+  if (usuario.perfil === 'COMPRAS') return { historico: { some: { etapaDestino: 'COTACAO' } } };
+  if (usuario.perfil === 'FINANCEIRO') return { historico: { some: { etapaDestino: 'APROVACAO_FINANCEIRA' } } };
 
   // GESTOR: vê apenas o próprio departamento
   const u = await usuarioRepo.buscarPorId(usuario.id);

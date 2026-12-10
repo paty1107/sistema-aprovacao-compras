@@ -1,12 +1,12 @@
 import { Prisma, type PrismaClient } from '../generated/prisma/client.js';
 
-const SLA_MS = 5 * 24 * 60 * 60 * 1000;
-
 export type FiltroVisibilidade =
   | { tipo: 'admin' }
   | { tipo: 'solicitante'; id: string }
   | { tipo: 'departamento'; id: string }
-  | { tipo: 'etapas'; etapas: string[] };
+  | { tipo: 'compras' }
+  | { tipo: 'financeiro' }
+  | { tipo: 'nenhum' };
 
 export interface FiltrosPainel {
   visibilidade: FiltroVisibilidade;
@@ -30,8 +30,9 @@ function sqlVis(vis: FiltroVisibilidade): Prisma.Sql {
   if (vis.tipo === 'admin') return Prisma.sql``;
   if (vis.tipo === 'solicitante') return Prisma.sql`AND s."solicitanteId" = ${vis.id}`;
   if (vis.tipo === 'departamento') return Prisma.sql`AND s."departamentoId" = ${vis.id}`;
-  if (vis.etapas.length === 0) return Prisma.sql`AND 1=0`;
-  return Prisma.sql`AND s."etapaAtual" IN (${Prisma.join(vis.etapas.map((e) => Prisma.sql`${e}`))})`;
+  if (vis.tipo === 'compras') return Prisma.sql`AND EXISTS (SELECT 1 FROM historico_etapas h WHERE h."solicitacaoId" = s.id AND h."etapaDestino" = 'COTACAO')`;
+  if (vis.tipo === 'financeiro') return Prisma.sql`AND EXISTS (SELECT 1 FROM historico_etapas h WHERE h."solicitacaoId" = s.id AND h."etapaDestino" = 'APROVACAO_FINANCEIRA')`;
+  return Prisma.sql`AND 1=0`; // 'nenhum'
 }
 
 function sqlPeriodo(criadoDe?: Date, criadoAte?: Date): Prisma.Sql {
@@ -69,12 +70,11 @@ export function criarPainelRepository(prisma: PrismaClient): PainelRepository {
           ORDER BY s."etapaAtual"
         `,
 
-        // 2. Atrasadas por etapa (SLA de 5 dias para etapas não-terminais)
+        // 2. Atrasadas por etapa — usa prazoEtapaAtual (fixado na transição, indexado)
         prisma.$queryRaw<{ etapaAtual: string; count: bigint }[]>`
           SELECT s."etapaAtual", COUNT(*) AS count
           FROM solicitacoes s
-          WHERE s."etapaAtual" NOT IN ('CONCLUIDA','REPROVADA','CANCELADA')
-            AND s."etapaIniciadaEm" < ${new Date(Date.now() - SLA_MS)}
+          WHERE s."prazoEtapaAtual" < NOW()
           ${vis}
           ${periodo}
           GROUP BY s."etapaAtual"
