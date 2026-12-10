@@ -1,6 +1,23 @@
+import type { Prisma } from '../generated/prisma/client.js';
 import type { Etapa } from '../generated/prisma/enums.js';
 import type { PrismaClient } from '../generated/prisma/client.js';
 import { AppError } from '../errors/app-error.js';
+
+export interface FiltrosListagem {
+  etapa?: Etapa;
+  solicitanteId?: string;
+  departamentoId?: string;
+  q?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface PaginaListagem {
+  dados: unknown[];
+  total: number;
+  pagina: number;
+  totalPaginas: number;
+}
 
 export interface CriarSolicitacaoInput {
   titulo: string;
@@ -53,7 +70,7 @@ export interface SolicitacaoRepository {
     _count: { itens: number };
     cotacoes: { valorTotal: unknown }[];
   } | null>;
-  listar(): Promise<unknown[]>;
+  listar(filtros?: FiltrosListagem): Promise<PaginaListagem>;
   transicionar(params: TransicionarParams): Promise<unknown | null>;
   buscarLimiteDispensa(): Promise<number>;
   adicionarItem(solicitacaoId: string, item: { descricao: string; quantidade: number; valorUnitarioEstimado: number }): Promise<unknown>;
@@ -104,15 +121,27 @@ export function criarSolicitacaoRepository(prisma: PrismaClient): SolicitacaoRep
       });
     },
 
-    listar() {
-      return prisma.solicitacao.findMany({
-        include: {
-          solicitante: { select: { id: true, nome: true } },
-          departamento: { select: { id: true, nome: true } },
-          _count: { select: { itens: true, cotacoes: true } },
-        },
-        orderBy: { criadoEm: 'desc' },
-      });
+    async listar({ etapa, solicitanteId, departamentoId, q, page = 1, pageSize = 20 } = {}) {
+      const where: Prisma.SolicitacaoWhereInput = {
+        ...(etapa ? { etapaAtual: etapa } : {}),
+        ...(solicitanteId ? { solicitanteId } : {}),
+        ...(departamentoId ? { departamentoId } : {}),
+        ...(q ? { OR: [{ titulo: { contains: q, mode: 'insensitive' } }, { justificativa: { contains: q, mode: 'insensitive' } }] } : {}),
+      };
+
+      const skip = (page - 1) * pageSize;
+      const include = {
+        solicitante: { select: { id: true, nome: true } },
+        departamento: { select: { id: true, nome: true } },
+        _count: { select: { itens: true, cotacoes: true } },
+      };
+
+      const [dados, total] = await prisma.$transaction([
+        prisma.solicitacao.findMany({ where, include, orderBy: { criadoEm: 'desc' }, skip, take: pageSize }),
+        prisma.solicitacao.count({ where }),
+      ]);
+
+      return { dados, total, pagina: page, totalPaginas: Math.ceil(total / pageSize) || 1 };
     },
 
     async transicionar({ id, etapaEsperada, novaEtapa, usuarioId, motivoReprovacao, comentario }) {

@@ -443,6 +443,85 @@ describe('404', () => {
 });
 
 // ---------------------------------------------------------------------------
+// GET /api/solicitacoes — filtros, busca e paginação
+// ---------------------------------------------------------------------------
+describe('GET /api/solicitacoes — filtros e paginação', () => {
+  it('retorna envelope com dados, total, pagina e totalPaginas', async () => {
+    await criarSolicitacao(tokens.alice);
+    const res = await request(app).get('/api/solicitacoes').set('Authorization', `Bearer ${tokens.alice}`);
+    expect(res.status).toBe(200);
+    expect(typeof res.body.total).toBe('number');
+    expect(typeof res.body.pagina).toBe('number');
+    expect(typeof res.body.totalPaginas).toBe('number');
+    expect(Array.isArray(res.body.dados)).toBe(true);
+  });
+
+  it('filtra por etapa=RASCUNHO — retorna apenas rascunhos', async () => {
+    await criarSolicitacao(tokens.alice); // RASCUNHO
+    const id2 = await criarSolicitacao(tokens.alice);
+    await transicionar(tokens.alice, id2, { acao: 'SUBMETER' }); // APROVACAO_GESTOR
+
+    const res = await request(app)
+      .get('/api/solicitacoes?etapa=RASCUNHO')
+      .set('Authorization', `Bearer ${tokens.alice}`);
+
+    expect(res.status).toBe(200);
+    const dados = res.body.dados as { etapaAtual: string }[];
+    expect(dados.every((s) => s.etapaAtual === 'RASCUNHO')).toBe(true);
+  });
+
+  it('busca por texto no título (?q=) — retorna resultado correspondente', async () => {
+    await request(app)
+      .post('/api/solicitacoes')
+      .set('Authorization', `Bearer ${tokens.alice}`)
+      .send({ titulo: 'Notebook ergonômico', justificativa: 'Para trabalho remoto', itens: [{ descricao: 'x', quantidade: 1, valorUnitarioEstimado: 10 }] });
+
+    const res = await request(app)
+      .get('/api/solicitacoes?q=Notebook')
+      .set('Authorization', `Bearer ${tokens.alice}`);
+
+    expect(res.status).toBe(200);
+    const dados = res.body.dados as { titulo: string }[];
+    expect(dados.some((s) => s.titulo.includes('Notebook'))).toBe(true);
+  });
+
+  it('paginação: pageSize=1 retorna 1 item e totalPaginas > 1 quando há mais', async () => {
+    await criarSolicitacao(tokens.alice);
+    await criarSolicitacao(tokens.alice);
+
+    const res = await request(app)
+      .get('/api/solicitacoes?pageSize=1&etapa=RASCUNHO')
+      .set('Authorization', `Bearer ${tokens.alice}`);
+
+    expect(res.status).toBe(200);
+    expect((res.body.dados as unknown[]).length).toBe(1);
+    expect(res.body.totalPaginas).toBeGreaterThanOrEqual(2);
+  });
+
+  it('página 2 retorna conjunto diferente da página 1', async () => {
+    await criarSolicitacao(tokens.alice);
+    await criarSolicitacao(tokens.alice);
+    await criarSolicitacao(tokens.alice);
+
+    const p1 = await request(app)
+      .get('/api/solicitacoes?pageSize=1&page=1&etapa=RASCUNHO')
+      .set('Authorization', `Bearer ${tokens.alice}`);
+    const p2 = await request(app)
+      .get('/api/solicitacoes?pageSize=1&page=2&etapa=RASCUNHO')
+      .set('Authorization', `Bearer ${tokens.alice}`);
+
+    const id1 = (p1.body.dados as { id: string }[])[0]?.id;
+    const id2 = (p2.body.dados as { id: string }[])[0]?.id;
+    expect(id1).not.toBe(id2);
+  });
+
+  it('sem token → 401', async () => {
+    const res = await request(app).get('/api/solicitacoes');
+    expect(res.status).toBe(401);
+  });
+});
+
+// ---------------------------------------------------------------------------
 // POST /:id/itens — adicionar item
 // ---------------------------------------------------------------------------
 describe('POST /:id/itens', () => {

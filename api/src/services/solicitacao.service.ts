@@ -1,6 +1,6 @@
 import type { Perfil } from '../generated/prisma/enums.js';
 import { AppError } from '../errors/app-error.js';
-import type { CriarSolicitacaoInput, SolicitacaoRepository } from '../repositories/solicitacao.repository.js';
+import type { CriarSolicitacaoInput, FiltrosListagem, PaginaListagem, SolicitacaoRepository } from '../repositories/solicitacao.repository.js';
 import type { UsuarioRepository } from '../repositories/usuario.repository.js';
 import { type AcaoTransicao, type EntradaTransicao, resolverTransicao } from './maquina-estados.js';
 
@@ -24,7 +24,7 @@ export interface ItemInput {
 export interface SolicitacaoService {
   criar(dados: Omit<CriarSolicitacaoInput, 'solicitanteId' | 'departamentoId'>, usuario: UsuarioReq): Promise<unknown>;
   buscarPorId(id: string): Promise<unknown>;
-  listar(): Promise<unknown[]>;
+  listar(filtros?: FiltrosListagem): Promise<PaginaListagem>;
   transicionar(id: string, corpo: CorpoTransicao, usuario: UsuarioReq): Promise<unknown>;
   adicionarItem(solicitacaoId: string, item: ItemInput, usuario: UsuarioReq): Promise<unknown>;
   removerItem(solicitacaoId: string, itemId: string, usuario: UsuarioReq): Promise<unknown>;
@@ -58,8 +58,8 @@ export function criarSolicitacaoService(
       return sol;
     },
 
-    listar() {
-      return solicitacaoRepo.listar();
+    listar(filtros) {
+      return solicitacaoRepo.listar(filtros);
     },
 
     async transicionar(id, { acao, motivo, comentario }, usuario) {

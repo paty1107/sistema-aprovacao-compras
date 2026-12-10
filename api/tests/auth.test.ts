@@ -16,7 +16,7 @@ const healthRepo = { pingBanco: async () => {} };
 const solicitacaoServiceStub: SolicitacaoService = {
   criar: async () => ({}),
   buscarPorId: async () => ({}),
-  listar: async () => [],
+  listar: async () => ({ dados: [], total: 0, pagina: 1, totalPaginas: 1 }),
   transicionar: async () => ({}),
   adicionarItem: async () => ({}),
   removerItem: async () => ({}),

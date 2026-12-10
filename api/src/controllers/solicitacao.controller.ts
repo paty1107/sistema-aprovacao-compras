@@ -1,6 +1,13 @@
 import type { NextFunction, Request, Response } from 'express';
 import { z } from 'zod';
+import type { FiltrosListagem } from '../repositories/solicitacao.repository.js';
+import type { Etapa } from '../generated/prisma/enums.js';
 import type { SolicitacaoService } from '../services/solicitacao.service.js';
+
+const ETAPAS_VALIDAS = new Set<string>([
+  'RASCUNHO', 'APROVACAO_GESTOR', 'COTACAO', 'APROVACAO_FINANCEIRA',
+  'CONCLUIDA', 'REPROVADA', 'CANCELADA',
+]);
 
 const itemSchema = z.object({
   descricao: z.string().min(1, 'Descrição obrigatória'),
@@ -41,10 +48,19 @@ export function criarSolicitacaoController(service: SolicitacaoService) {
       }
     },
 
-    async listar(_req: Request, res: Response, next: NextFunction): Promise<void> {
+    async listar(req: Request, res: Response, next: NextFunction): Promise<void> {
       try {
-        const lista = await service.listar();
-        res.json(lista);
+        const { etapa, solicitanteId, departamentoId, q, page, pageSize } = req.query;
+
+        const filtros: FiltrosListagem = {};
+        if (typeof etapa === 'string' && ETAPAS_VALIDAS.has(etapa)) filtros.etapa = etapa as Etapa;
+        if (typeof solicitanteId === 'string') filtros.solicitanteId = solicitanteId;
+        if (typeof departamentoId === 'string') filtros.departamentoId = departamentoId;
+        if (typeof q === 'string' && q.trim()) filtros.q = q.trim();
+        if (typeof page === 'string') filtros.page = Math.max(1, parseInt(page, 10) || 1);
+        if (typeof pageSize === 'string') filtros.pageSize = Math.min(100, Math.max(1, parseInt(pageSize, 10) || 20));
+
+        res.json(await service.listar(filtros));
       } catch (err) {
         next(err);
       }
