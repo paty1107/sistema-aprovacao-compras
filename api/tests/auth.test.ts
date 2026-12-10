@@ -1,12 +1,11 @@
 import request from 'supertest';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { criarApp } from '../src/app.js';
 import { criarHealthService } from '../src/services/health.service.js';
 import { criarAuthService } from '../src/services/auth.service.js';
 import type { UsuarioRepository } from '../src/repositories/usuario.repository.js';
 import { hashearSenha } from '../src/lib/hash.js';
 import { assinarToken, verificarToken } from '../src/lib/jwt.js';
-import { AppError } from '../src/errors/app-error.js';
 
 // Repo de saúde mínimo para montar o app
 const healthRepo = { pingBanco: async () => {} };

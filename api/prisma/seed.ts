@@ -53,7 +53,7 @@ async function main() {
   // ---------------------------------------------------------------------------
   // Usuários (1 por perfil)
   // ---------------------------------------------------------------------------
-  const [solicitante, gestor, compras, financeiro, admin] = await Promise.all([
+  const usuarios = await Promise.all([
     prisma.usuario.upsert({
       where: { email: 'alice@flowdesk.local' },
       create: {
@@ -109,6 +109,9 @@ async function main() {
       update: {},
     }),
   ]);
+
+  // Bob (índice 1) é o gestor do departamento TI
+  const gestor = usuarios[1]!;
 
   // Vincula Bob como gestor do departamento TI
   await prisma.departamento.update({
