@@ -6,6 +6,9 @@ export default defineConfig({
     environment: 'node',
     include: ['tests/**/*.test.ts'],
     globalSetup: ['tests/setup/global-setup.ts'],
+    // Arquivos de integração compartilham o mesmo banco de dados; paralelismo
+    // entre arquivos causaria race conditions em registros com ID fixo.
+    fileParallelism: false,
     env: {
       NODE_ENV: 'test',
       DATABASE_URL: TEST_DATABASE_URL,

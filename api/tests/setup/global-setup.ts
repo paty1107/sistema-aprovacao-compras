@@ -3,8 +3,9 @@ import pg from 'pg';
 import { TEST_DATABASE_URL } from './test-db-url.js';
 
 /**
- * Executado uma vez antes da suíte: garante que o banco de teste existe
- * e está com todas as migrations aplicadas. Não toca no banco de desenvolvimento.
+ * Executado uma vez antes da suíte: garante que o banco de teste existe,
+ * está com todas as migrations aplicadas e tem os dados fixos de configuração.
+ * Não toca no banco de desenvolvimento.
  */
 export default async function setup() {
   const url = new URL(TEST_DATABASE_URL);
@@ -29,4 +30,18 @@ export default async function setup() {
     env: { ...process.env, DATABASE_URL: TEST_DATABASE_URL },
     stdio: 'pipe',
   });
+
+  // Seed de configuração global — ID fixo; usar INSERT ... ON CONFLICT para ser
+  // atômico e seguro mesmo que o setup rode mais de uma vez (ex.: modo watch).
+  const db = new pg.Client({ connectionString: TEST_DATABASE_URL });
+  await db.connect();
+  try {
+    await db.query(`
+      INSERT INTO configuracao_sistema (id, "limiteDispensaAprovacaoFinanceira", "atualizadoEm")
+      VALUES (1, 5000, NOW())
+      ON CONFLICT (id) DO NOTHING
+    `);
+  } finally {
+    await db.end();
+  }
 }
