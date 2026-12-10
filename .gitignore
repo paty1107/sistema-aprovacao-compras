@@ -17,3 +17,6 @@ Thumbs.db
 
 # Prisma Client gerado (prisma generate)
 api/src/generated/
+
+# Editor local
+.claude/
