@@ -23,9 +23,30 @@ cp api/.env.example api/.env
 npm run db:migrate -w api       # aplica as migrations no banco de desenvolvimento
 npm run db:seed -w api          # cria dados de exemplo (ver tabela abaixo)
 npm run dev -w api              # API em http://localhost:3001
+
+cp web/.env.example web/.env.local
+npm run dev -w web              # front-end em http://localhost:3000
 ```
 
 Health-check: `GET http://localhost:3001/api/health` → `200` com o banco ok, `503` se o banco cair.
+
+### Front-end (web)
+
+Next.js (App Router) + Tailwind CSS + shadcn/ui. O navegador **nunca** fala direto com a API:
+
+- O login é feito por um route handler do Next (`POST /api/auth/login`), que chama a API e grava o JWT
+  em um cookie **httpOnly, Secure e SameSite=Lax**. O token não fica em `localStorage` e o JavaScript
+  da página não consegue lê-lo.
+- `src/proxy.ts` (o "middleware" do Next 16) protege as rotas: sem cookie → `/login`; token expirado →
+  `/login` com o aviso "sua sessão expirou"; perfil sem acesso → `/solicitacoes`. A confirmação definitiva
+  é feita pelo layout, que consulta `GET /api/auth/me` na API a cada renderização.
+- Variáveis (`web/.env.example`): `API_URL` (somente servidor) e `NEXT_PUBLIC_MODO_DEMO`.
+  Com `NEXT_PUBLIC_MODO_DEMO=true`, a tela de login mostra o quadro "Usuários de demonstração"
+  (um usuário por perfil, com a senha do seed) para quem for testar o sistema.
+
+**No GitHub Codespaces:** rode `npm run dev -w api` e `npm run dev -w web` em dois terminais. Na aba
+**Ports**, abra a porta **3000** (ícone de globo ou "Open in Browser"). Só a 3000 precisa ser aberta;
+a API (3001) é chamada pelo servidor do Next, dentro do próprio Codespace.
 
 ### Usuários de exemplo (seed)
 
