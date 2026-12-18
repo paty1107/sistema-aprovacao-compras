@@ -642,6 +642,68 @@ describe('GET /api/solicitacoes?ordenarPor=valorTotal — usa o valor exibido (c
     expect(await ordem('desc')).toEqual([a, b, c]);
   });
 
+  it('a paginação é feita no banco: páginas consecutivas reconstroem a ordem completa, sem repetir nem perder', async () => {
+    for (let i = 1; i <= 5; i++) await criarSolicitacao(tokens.alice, i);
+    const get = (q: string) => request(app).get(`/api/solicitacoes?ordenarPor=valorTotal&ordem=desc${q}`).set('Authorization', `Bearer ${tokens.alice}`);
+    const completa = await get('&pageSize=100');
+    const ordemCompleta = (completa.body.data as { id: string }[]).map((x) => x.id);
+    const total = completa.body.meta.total as number;
+    expect(total).toBeGreaterThanOrEqual(5);
+
+    const paginas: string[] = [];
+    for (let page = 1; page <= Math.ceil(total / 2); page++) {
+      const r = await get(`&pageSize=2&page=${page}`);
+      expect(r.body.meta).toMatchObject({ page, pageSize: 2, total });
+      expect((r.body.data as unknown[]).length).toBeLessThanOrEqual(2);
+      paginas.push(...(r.body.data as { id: string }[]).map((x) => x.id));
+    }
+    expect(paginas).toEqual(ordemCompleta);
+    const alemDoFim = await get(`&pageSize=2&page=${Math.ceil(total / 2) + 1}`);
+    expect(alemDoFim.body.data).toEqual([]);
+    expect(alemDoFim.body.meta.total).toBe(total);
+  });
+
+  describe('equivale à ordenação por outro campo (mesmos filtros, mesma visibilidade)', () => {
+    const consultas = ['', '&etapa=RASCUNHO', '&etapa=COTACAO&etapa=APROVACAO_GESTOR', '&atrasadas=true', '&aguardandoMinhaAcao=true', '&busca=teste', '&busca=%25', '&criadoDe=2000-01-01T00:00:00-03:00&criadoAte=2999-01-01T00:00:00-03:00'];
+
+    beforeEach(async () => {
+      await criarSolicitacao(tokens.alice); // rascunho
+      const gestor = await criarSolicitacao(tokens.alice);
+      await transicionar(tokens.alice, gestor, { acao: 'SUBMETER' });
+      const devolvida = await criarSolicitacao(tokens.alice);
+      await transicionar(tokens.alice, devolvida, { acao: 'SUBMETER' });
+      await transicionar(tokens.bob, devolvida, { acao: 'DEVOLVER', comentario: 'Ajustar' });
+      const cotacao = await criarSolicitacao(tokens.alice, 2);
+      await avancarAte(cotacao, 'COTACAO');
+      await prisma.solicitacao.update({ where: { id: cotacao }, data: { prazoEtapaAtual: new Date(Date.now() - 3600_000) } });
+      const fin = await criarSolicitacao(tokens.alice);
+      await avancarAte(fin, 'APROVACAO_FINANCEIRA');
+      await prisma.solicitacao.create({ data: { titulo: '100% de desconto_', justificativa: 'Curingas % e _ no texto', solicitanteId: ids.alice, departamentoId: ids.dept } });
+    });
+
+    for (const perfil of ['alice', 'bob', 'carol', 'dan', 'admin'] as const) {
+      it(`perfil ${perfil}`, async () => {
+        for (const q of consultas) {
+          const por = async (campo: string) => {
+            const r = await request(app).get(`/api/solicitacoes?ordenarPor=${campo}&pageSize=100${q}`).set('Authorization', `Bearer ${tokens[perfil]}`);
+            expect(r.status, `${perfil} ${q}`).toBe(200);
+            return { ids: (r.body.data as { id: string }[]).map((x) => x.id).sort(), total: r.body.meta.total as number };
+          };
+          expect(await por('valorTotal'), `${perfil} ${q}`).toEqual(await por('numero'));
+        }
+      });
+    }
+
+    it('a busca por "%" acha só quem tem o caractere (curinga escapado nos dois caminhos)', async () => {
+      const r = await request(app).get('/api/solicitacoes?ordenarPor=valorTotal&busca=%25&pageSize=100').set('Authorization', `Bearer ${tokens.alice}`);
+      expect((r.body.data as { titulo: string }[]).map((x) => x.titulo)).toEqual(['100% de desconto_']);
+      const padrao = await request(app).get('/api/solicitacoes?busca=%25&pageSize=100').set('Authorization', `Bearer ${tokens.alice}`);
+      expect((padrao.body.data as { titulo: string }[]).map((x) => x.titulo)).toEqual(['100% de desconto_']);
+      const sublinhado = await request(app).get('/api/solicitacoes?busca=desconto_&pageSize=100').set('Authorization', `Bearer ${tokens.alice}`);
+      expect(sublinhado.body.meta.total).toBe(1);
+    });
+  });
+
   it('empates de valor se desempatam pelo número (paginação estável)', async () => {
     const x = await criarSolicitacao(tokens.alice);
     const y = await criarSolicitacao(tokens.alice);
