@@ -124,3 +124,47 @@ export function resolverTransicao(entrada: EntradaTransicao): SaidaTransicao {
     }
   }
 }
+
+/** Ordem estável em que as ações aparecem para o front. */
+const ORDEM_ACOES: AcaoTransicao[] = [
+  'SUBMETER', 'APROVAR_GESTOR', 'DEVOLVER', 'REPROVAR_GESTOR',
+  'AVANCAR_COTACAO', 'APROVAR_FINANCEIRO', 'REPROVAR_FINANCEIRO', 'CANCELAR',
+];
+
+export type AcaoPermitida = AcaoTransicao | 'EDITAR';
+
+export interface AcoesDoUsuario {
+  /** Ações que o usuário pode executar agora (e só elas). Inclui 'EDITAR' (dono, em rascunho). */
+  acoesPermitidas: AcaoPermitida[];
+  /** Para onde cada ação transicional leva (ex.: AVANCAR_COTACAO → CONCLUIDA ou APROVACAO_FINANCEIRA). */
+  destinoDasAcoes: Partial<Record<AcaoTransicao, Etapa>>;
+}
+
+/**
+ * Ações permitidas ao usuário, calculadas pela MESMA função que executa as transições (`resolverTransicao`):
+ * uma ação é permitida se a transição não seria recusada por perfil, etapa ou pré-condição.
+ * Motivo e comentário entram como preenchidos, pois são só validação de entrada (o diálogo do front os exige).
+ * Assim não existe uma segunda cópia das regras para ficar desatualizada.
+ */
+export function calcularAcoesPermitidas(
+  entrada: Omit<EntradaTransicao, 'acao' | 'motivo' | 'comentario'>,
+): AcoesDoUsuario {
+  const acoesPermitidas: AcaoPermitida[] = [];
+  const destinoDasAcoes: Partial<Record<AcaoTransicao, Etapa>> = {};
+
+  for (const acao of ORDEM_ACOES) {
+    try {
+      const saida = resolverTransicao({ ...entrada, acao, motivo: 'validação', comentario: 'validação' });
+      acoesPermitidas.push(acao);
+      destinoDasAcoes[acao] = saida.novaEtapa;
+    } catch (erro) {
+      if (!(erro instanceof AppError)) throw erro; // só recusas de negócio significam "não permitido"
+    }
+  }
+
+  // Editar não é uma transição: só o dono, e só enquanto é rascunho (mesma regra de adicionar/remover itens).
+  const { solicitacao, usuario } = entrada;
+  if (solicitacao.etapaAtual === 'RASCUNHO' && usuario.id === solicitacao.solicitanteId) acoesPermitidas.unshift('EDITAR');
+
+  return { acoesPermitidas, destinoDasAcoes };
+}

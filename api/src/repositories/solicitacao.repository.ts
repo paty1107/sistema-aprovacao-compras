@@ -158,6 +158,8 @@ const INCLUDE_LISTAGEM = {
   // Só para calcular os valores da listagem; os arrays não saem na resposta.
   itens: { select: { quantidade: true, valorUnitarioEstimado: true } },
   cotacoes: { where: { selecionada: true }, select: { valorTotal: true }, take: 1 },
+  // Só para o rótulo "Devolvida": existe uma devolução do gestor no histórico?
+  historico: { where: { etapaOrigem: 'APROVACAO_GESTOR' as const, etapaDestino: 'RASCUNHO' as const }, select: { id: true }, take: 1 },
 } as const;
 
 /**
@@ -166,15 +168,19 @@ const INCLUDE_LISTAGEM = {
  */
 function resumirParaListagem<
   T extends {
+    etapaAtual: string;
     itens: { quantidade: number; valorUnitarioEstimado: { toNumber(): number } }[];
     cotacoes: { valorTotal: { toNumber(): number } }[];
+    historico: { id: string }[];
   },
->({ itens, cotacoes, ...resto }: T) {
+>({ itens, cotacoes, historico, ...resto }: T) {
   const estimado = itens.reduce((acc, i) => acc + i.valorUnitarioEstimado.toNumber() * i.quantidade, 0);
   return {
     ...resto,
     valorEstimado: Math.round(estimado * 100) / 100,
     valorCotado: cotacoes[0]?.valorTotal.toNumber() ?? null,
+    /** Voltou ao rascunho por devolução do gestor. */
+    devolvida: resto.etapaAtual === 'RASCUNHO' && historico.length > 0,
   };
 }
 
@@ -400,7 +406,8 @@ export function criarSolicitacaoRepository(prisma: PrismaClient, relogio: Relogi
               etapaOrigem: etapaEsperada,
               etapaDestino: novaEtapa,
               usuarioId,
-              comentario,
+              // Na reprovação o motivo também entra na linha do tempo (o histórico mostra por que parou ali).
+              comentario: comentario ?? motivoReprovacao,
               criadoEm: agora,
             },
           });
