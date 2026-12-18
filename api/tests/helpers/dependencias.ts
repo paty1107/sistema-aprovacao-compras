@@ -63,6 +63,10 @@ function dependenciasPadrao(): Dependencias {
       executarJobSLA: async () => {},
       executarResumoSemanal: async () => {},
     },
+    exportacaoService: {
+      gerarPdf: async () => ({ buffer: Buffer.alloc(0), filename: 'solicitacao-0.pdf' }),
+      exportarExcel: async () => ({ buffer: Buffer.alloc(0), filename: 'solicitacoes.xlsx' }),
+    },
   };
 }
 

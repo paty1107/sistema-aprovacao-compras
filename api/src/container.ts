@@ -15,6 +15,7 @@ import { criarAuthService } from './services/auth.service.js';
 import { criarCotacaoService } from './services/cotacao.service.js';
 import { criarDepartamentoService } from './services/departamento.service.js';
 import { criarEmailService } from './services/email.service.js';
+import { criarExportacaoService } from './services/exportacao.service.js';
 import { criarHealthService } from './services/health.service.js';
 import { criarNotificacaoService } from './services/notificacao.service.js';
 import { criarPainelService } from './services/painel.service.js';
@@ -47,5 +48,6 @@ export function criarDependencias(): Dependencias {
       criarLocalStorageService(env.UPLOADS_DIR),
     ),
     slaService,
+    exportacaoService: criarExportacaoService(solicitacaoRepo, usuarioRepo),
   };
 }

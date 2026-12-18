@@ -32,7 +32,7 @@ const transicaoSchema = z.object({
   comentario: z.string().optional(),
 });
 
-const listarQuerySchema = z.object({
+export const filtrosQuerySchema = z.object({
   etapa: z.preprocess(
     (v) => (Array.isArray(v) ? v : v !== undefined ? [v] : undefined),
     z.array(etapaEnum).optional(),
@@ -43,6 +43,9 @@ const listarQuerySchema = z.object({
   criadoAte: z.coerce.date().optional(),
   atrasadas: z.enum(['true', 'false']).optional().transform((v) => v === 'true'),
   busca: z.string().max(200).optional(),
+});
+
+const listarQuerySchema = filtrosQuerySchema.extend({
   page: z.coerce.number().int().positive().optional().default(1),
   pageSize: z.coerce.number().int().min(1).max(100).optional().default(20),
   ordenarPor: z.enum(['criadoEm', 'numero', 'valorTotal', 'prazoEtapaAtual']).optional(),

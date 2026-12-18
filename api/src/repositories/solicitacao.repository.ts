@@ -19,6 +19,44 @@ export interface FiltrosListagem {
   ordem?: 'asc' | 'desc';
 }
 
+export type FiltrosExport = Omit<FiltrosListagem, '_whereVisibilidade' | 'page' | 'pageSize' | 'ordenarPor' | 'ordem'>;
+
+/** Monta o where comum à listagem e à exportação (mesmos filtros, mesma semântica). */
+function construirWhere(
+  filtros: FiltrosExport,
+  whereVisibilidade?: Prisma.SolicitacaoWhereInput,
+): Prisma.SolicitacaoWhereInput {
+  const conditions: Prisma.SolicitacaoWhereInput[] = [];
+  if (whereVisibilidade && Object.keys(whereVisibilidade).length > 0) conditions.push(whereVisibilidade);
+
+  const { etapa, solicitanteId, departamentoId, criadoDe, criadoAte, atrasadas, busca } = filtros;
+  if (etapa?.length) conditions.push({ etapaAtual: { in: etapa } });
+  if (departamentoId) conditions.push({ departamentoId });
+  if (solicitanteId) conditions.push({ solicitanteId });
+  if (criadoDe ?? criadoAte) {
+    conditions.push({
+      criadoEm: {
+        ...(criadoDe ? { gte: criadoDe } : {}),
+        ...(criadoAte ? { lte: criadoAte } : {}),
+      },
+    });
+  }
+  if (atrasadas) conditions.push({ prazoEtapaAtual: { lt: new Date() } });
+  if (busca) {
+    const numBusca = parseInt(busca, 10);
+    const orConds: Prisma.SolicitacaoWhereInput[] = [
+      { titulo: { contains: busca, mode: 'insensitive' } },
+      { justificativa: { contains: busca, mode: 'insensitive' } },
+    ];
+    if (!isNaN(numBusca) && numBusca > 0) orConds.push({ numero: numBusca });
+    conditions.push({ OR: orConds });
+  }
+
+  return conditions.length === 0 ? {}
+    : conditions.length === 1 ? (conditions[0] ?? {})
+    : { AND: conditions };
+}
+
 export interface PaginaListagem {
   data: unknown[];
   meta: { page: number; pageSize: number; total: number; totalPages: number };
@@ -77,6 +115,19 @@ const INCLUDE_LISTAGEM = {
 } as const;
 
 
+export interface SolicitacaoResumoExport {
+  id: string;
+  numero: number;
+  titulo: string;
+  etapaAtual: Etapa;
+  criadoEm: Date;
+  prazoEtapaAtual: Date | null;
+  solicitante: { nome: string };
+  departamento: { nome: string };
+  itens: { quantidade: number; valorUnitarioEstimado: { toNumber(): number } }[];
+  cotacaoSelecionada: { valorTotal: { toNumber(): number } } | null;
+}
+
 export interface SolicitacaoRepository {
   criar(input: CriarSolicitacaoInput): Promise<unknown>;
   buscarComDetalhes(id: string, whereAdicional?: Prisma.SolicitacaoWhereInput): Promise<unknown | null>;
@@ -88,6 +139,11 @@ export interface SolicitacaoRepository {
     cotacoes: { valorTotal: unknown }[];
   } | null>;
   listar(filtros?: FiltrosListagem): Promise<PaginaListagem>;
+  listarParaExport(
+    filtros: FiltrosExport,
+    whereVisibilidade: Prisma.SolicitacaoWhereInput,
+    limite: number,
+  ): Promise<SolicitacaoResumoExport[]>;
   transicionar(params: TransicionarParams): Promise<unknown | null>;
   buscarLimiteDispensa(): Promise<number>;
   adicionarItem(solicitacaoId: string, item: { descricao: string; quantidade: number; valorUnitarioEstimado: number }): Promise<unknown>;
@@ -160,39 +216,10 @@ export function criarSolicitacaoRepository(prisma: PrismaClient): SolicitacaoRep
       ordenarPor = 'criadoEm',
       ordem = 'desc',
     } = {}) {
-      const conditions: Prisma.SolicitacaoWhereInput[] = [];
-
-      if (_whereVisibilidade && Object.keys(_whereVisibilidade).length > 0) {
-        conditions.push(_whereVisibilidade);
-      }
-      if (etapa?.length) conditions.push({ etapaAtual: { in: etapa } });
-      if (departamentoId) conditions.push({ departamentoId });
-      if (solicitanteId) conditions.push({ solicitanteId });
-      if (criadoDe ?? criadoAte) {
-        conditions.push({
-          criadoEm: {
-            ...(criadoDe ? { gte: criadoDe } : {}),
-            ...(criadoAte ? { lte: criadoAte } : {}),
-          },
-        });
-      }
-      if (atrasadas) {
-        conditions.push({ prazoEtapaAtual: { lt: new Date() } });
-      }
-      if (busca) {
-        const numBusca = parseInt(busca, 10);
-        const orConds: Prisma.SolicitacaoWhereInput[] = [
-          { titulo: { contains: busca, mode: 'insensitive' } },
-          { justificativa: { contains: busca, mode: 'insensitive' } },
-        ];
-        if (!isNaN(numBusca) && numBusca > 0) orConds.push({ numero: numBusca });
-        conditions.push({ OR: orConds });
-      }
-
-      const where: Prisma.SolicitacaoWhereInput =
-        conditions.length === 0 ? {}
-        : conditions.length === 1 ? (conditions[0] ?? {})
-        : { AND: conditions };
+      const where = construirWhere(
+        { etapa, solicitanteId, departamentoId, criadoDe, criadoAte, atrasadas, busca },
+        _whereVisibilidade,
+      );
 
       const skip = (page - 1) * pageSize;
 
@@ -242,6 +269,37 @@ export function criarSolicitacaoRepository(prisma: PrismaClient): SolicitacaoRep
       ]);
 
       return { data, meta: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) || 1 } };
+    },
+
+    async listarParaExport(filtros, whereVisibilidade, limite) {
+      const where = construirWhere(filtros, whereVisibilidade);
+
+      return prisma.solicitacao.findMany({
+        where,
+        take: limite,
+        orderBy: { numero: 'asc' },
+        select: {
+          id: true,
+          numero: true,
+          titulo: true,
+          etapaAtual: true,
+          criadoEm: true,
+          prazoEtapaAtual: true,
+          solicitante: { select: { nome: true } },
+          departamento: { select: { nome: true } },
+          itens: { select: { quantidade: true, valorUnitarioEstimado: true } },
+          cotacoes: {
+            where: { selecionada: true },
+            select: { valorTotal: true },
+            take: 1,
+          },
+        },
+      }).then((rows) =>
+        rows.map(({ cotacoes, ...r }) => ({
+          ...r,
+          cotacaoSelecionada: cotacoes[0] ?? null,
+        })),
+      );
     },
 
     async transicionar({ id, etapaEsperada, novaEtapa, usuarioId, motivoReprovacao, comentario }) {

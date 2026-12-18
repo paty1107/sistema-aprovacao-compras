@@ -1,7 +1,7 @@
 import type { Perfil } from '../generated/prisma/enums.js';
-import type { Prisma } from '../generated/prisma/client.js';
 import { AppError } from '../errors/app-error.js';
 import { logger } from '../lib/logger.js';
+import { calcularWhereVisibilidade } from '../helpers/visibilidade.js';
 import type { CriarSolicitacaoInput, FiltrosListagem, PaginaListagem, SolicitacaoRepository } from '../repositories/solicitacao.repository.js';
 import type { UsuarioRepository } from '../repositories/usuario.repository.js';
 import { type AcaoTransicao, type EntradaTransicao, resolverTransicao } from './maquina-estados.js';
@@ -33,22 +33,6 @@ export interface SolicitacaoService {
   removerItem(solicitacaoId: string, itemId: string, usuario: UsuarioReq): Promise<unknown>;
 }
 
-async function calcularWhereVisibilidade(
-  usuario: UsuarioReq,
-  usuarioRepo: UsuarioRepository,
-): Promise<Prisma.SolicitacaoWhereInput> {
-  if (usuario.perfil === 'ADMIN') return {};
-  if (usuario.perfil === 'SOLICITANTE') return { solicitanteId: usuario.id };
-  // Usa o histórico para garantir que a solicitação de fato chegou à etapa,
-  // evitando mostrar REPROVADA/CANCELADA que nunca saíram de RASCUNHO/APROVACAO_GESTOR.
-  if (usuario.perfil === 'COMPRAS') return { historico: { some: { etapaDestino: 'COTACAO' } } };
-  if (usuario.perfil === 'FINANCEIRO') return { historico: { some: { etapaDestino: 'APROVACAO_FINANCEIRA' } } };
-
-  // GESTOR: vê apenas o próprio departamento
-  const u = await usuarioRepo.buscarPorId(usuario.id);
-  if (!u?.departamentoId) return { id: { in: [] } };
-  return { departamentoId: u.departamentoId };
-}
 
 export function criarSolicitacaoService(
   solicitacaoRepo: SolicitacaoRepository,

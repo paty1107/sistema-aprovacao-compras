@@ -10,6 +10,7 @@ import type { AuthService } from './services/auth.service.js';
 import type { AnexoService } from './services/anexo.service.js';
 import type { CotacaoService } from './services/cotacao.service.js';
 import type { DepartamentoService } from './services/departamento.service.js';
+import type { ExportacaoService } from './services/exportacao.service.js';
 import type { HealthService } from './services/health.service.js';
 import type { PainelService } from './services/painel.service.js';
 import type { SlaService } from './services/sla.service.js';
@@ -25,6 +26,7 @@ export interface Dependencias {
   painelService: PainelService;
   anexoService: AnexoService;
   slaService: SlaService;
+  exportacaoService: ExportacaoService;
 }
 
 export function criarApp(deps: Dependencias): Express {
