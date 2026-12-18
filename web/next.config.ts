@@ -1,6 +1,8 @@
 import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
+  // Não gerar/atualizar o AGENTS.md automaticamente no `next dev`.
+  agentRules: false,
   // Codespaces serve o dev server por um domínio *.app.github.dev; sem isto o Next bloqueia os recursos de desenvolvimento (HMR).
   allowedDevOrigins: ['*.app.github.dev'],
   // Cabeçalhos de segurança básicos; o token nunca é exposto ao JavaScript do navegador.

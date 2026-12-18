@@ -17,6 +17,8 @@ Thumbs.db
 
 # Next.js (gerado por next typegen / next build)
 web/next-env.d.ts
+# gerado pelo `next dev` em versões sem agentRules:false (desativado em next.config.ts)
+web/AGENTS.md
 *.tsbuildinfo
 
 # Prisma Client gerado (prisma generate)
