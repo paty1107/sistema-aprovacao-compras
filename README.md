@@ -41,6 +41,14 @@ Health-check: `GET http://localhost:3001/api/health` → `200` com o banco ok, `
 
 Login: `POST /api/auth/login` com `{ "email": "...", "senha": "Seed@123" }`
 
+### Verificação (a mesma do CI)
+
+```bash
+npm run verificar    # lint + typecheck + testes de todos os workspaces
+```
+
+Rode antes de cada commit; o CI executa exatamente este script.
+
 ### Testes da API
 
 ```bash
