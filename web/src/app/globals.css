@@ -11,9 +11,14 @@
   --card-foreground: oklch(0.21 0.034 264);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.21 0.034 264);
-  /* azul corporativo; contraste com texto branco > 7:1 */
-  --primary: oklch(0.43 0.15 259);
-  --primary-foreground: oklch(0.99 0 0);
+  /* Cor de destaque (azul): botões principais, item ativo do menu, links e foco.
+     Contraste com texto branco = 5,7:1 (AA); contra o fundo da barra lateral = 3,2:1 (AA para componentes).
+     Verificado em tests/contraste.test.ts. */
+  --destaque: oklch(0.52 0.2 262);
+  --destaque-hover: oklch(0.46 0.2 262);
+  --destaque-foreground: oklch(1 0 0);
+  --primary: var(--destaque);
+  --primary-foreground: var(--destaque-foreground);
   --secondary: oklch(0.96 0.01 255);
   --secondary-foreground: oklch(0.28 0.04 262);
   --muted: oklch(0.96 0.006 255);
@@ -23,7 +28,7 @@
   --destructive: oklch(0.5 0.2 27);
   --border: oklch(0.9 0.01 255);
   --input: oklch(0.72 0.02 255);
-  --ring: oklch(0.55 0.19 259);
+  --ring: var(--destaque);
   --sidebar: oklch(0.2 0.04 262);
   --sidebar-foreground: oklch(0.95 0.01 255);
 }
@@ -35,6 +40,9 @@
   --color-card-foreground: var(--card-foreground);
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
+  --color-destaque: var(--destaque);
+  --color-destaque-hover: var(--destaque-hover);
+  --color-destaque-foreground: var(--destaque-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);

@@ -48,4 +48,26 @@ describe('MenuLateral', () => {
     expect(screen.getByRole('link', { name: 'Cotações' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('link', { name: 'Solicitações' })).not.toHaveAttribute('aria-current');
   });
+
+  it('cada item tem um ícone diferente', () => {
+    const icones = new Set<string>();
+    for (const perfil of PERFIS) {
+      const { unmount } = render(<MenuLateral perfil={perfil} pathname="/x" />);
+      for (const link of screen.getAllByRole('link')) {
+        const svg = link.querySelector('svg');
+        expect(svg, link.textContent ?? '').not.toBeNull();
+        icones.add(`${link.textContent}:${[...svg!.classList].find((c) => c.startsWith('lucide-') && c !== 'lucide')}`);
+      }
+      unmount();
+    }
+    // 3 itens, 3 ícones distintos (Solicitações, Cotações, Painel)
+    expect(icones.size).toBe(3);
+    expect(new Set([...icones].map((i) => i.split(':')[1])).size).toBe(3);
+  });
+
+  it('o item ativo usa a cor de destaque e os demais não', () => {
+    render(<MenuLateral perfil="COMPRAS" pathname="/cotacoes" />);
+    expect(screen.getByRole('link', { name: 'Cotações' })).toHaveClass('bg-destaque', 'text-destaque-foreground');
+    expect(screen.getByRole('link', { name: 'Solicitações' })).not.toHaveClass('bg-destaque');
+  });
 });

@@ -70,7 +70,8 @@ export function AppShell({ usuario, children }: Props) {
         </header>
 
         <main id="conteudo" tabIndex={-1} className="flex-1 p-4 sm:p-6">
-          {children}
+          {/* Alinhado à esquerda e ocupando a largura disponível, até 1280px (telas com tabelas). */}
+          <div className="w-full max-w-7xl">{children}</div>
         </main>
       </div>
     </div>
