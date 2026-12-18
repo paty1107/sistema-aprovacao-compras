@@ -15,6 +15,10 @@ api/uploads/
 .DS_Store
 Thumbs.db
 
+# Next.js (gerado por next typegen / next build)
+web/next-env.d.ts
+*.tsbuildinfo
+
 # Prisma Client gerado (prisma generate)
 api/src/generated/
 

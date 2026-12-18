@@ -9,7 +9,8 @@
     "lint": "npm run lint --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
-    "verificar": "npm run lint && npm run typecheck && npm test"
+    "verificar": "npm run lint && npm run typecheck && npm test && npm run build",
+    "build": "npm run build --workspaces --if-present"
   },
   "allowScripts": {
     "@prisma/engines@7.10.1": true,
