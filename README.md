@@ -69,7 +69,7 @@ a API (3001) é chamada pelo servidor do Next, dentro do próprio Codespace.
 | dan@flowdesk.local       | FINANCEIRO   | Financeiro          |
 | admin@flowdesk.local     | ADMIN        | —                   |
 
-O seed cria 20 solicitações em todas as etapas (inclusive atrasadas, devolvidas, reprovadas e
+O seed cria 22 solicitações em todas as etapas (inclusive atrasadas, devolvidas, reprovadas e
 canceladas) **pelos services da API**, com um relógio controlado para datas passadas coerentes.
 **Atenção:** `npm run db:seed` apaga todas as solicitações existentes antes de recriá-las e
 recusa rodar com `NODE_ENV=production`.
