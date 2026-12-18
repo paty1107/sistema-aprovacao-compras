@@ -1,10 +1,10 @@
-import type { Perfil } from '../generated/prisma/enums.js';
+import type { Etapa, Perfil } from '../generated/prisma/enums.js';
 import { AppError } from '../errors/app-error.js';
 import { logger } from '../lib/logger.js';
 import { calcularEscoposDaConsulta, calcularWhereVisibilidade, escoposParaWhere } from '../helpers/visibilidade.js';
 import type { CriarSolicitacaoInput, FiltrosListagem, PaginaListagem, SolicitacaoRepository } from '../repositories/solicitacao.repository.js';
 import type { UsuarioRepository } from '../repositories/usuario.repository.js';
-import { type AcaoTransicao, type EntradaTransicao, resolverTransicao } from './maquina-estados.js';
+import { type AcaoTransicao, type EntradaTransicao, calcularAcoesPermitidas, resolverTransicao } from './maquina-estados.js';
 import type { NotificacaoService } from './notificacao.service.js';
 
 export interface CorpoTransicao {
@@ -24,6 +24,21 @@ export interface ItemInput {
   valorUnitarioEstimado: number;
 }
 
+/** Parte do detalhe (INCLUDE_DETALHES) de que o cálculo de ações e do rótulo "Devolvida" precisa. */
+interface DetalheBruto {
+  etapaAtual: Etapa;
+  solicitanteId: string;
+  departamento: { gestorId: string | null };
+  itens: unknown[];
+  cotacoes: { selecionada: boolean; valorTotal: unknown }[];
+  historico: { etapaOrigem: Etapa | null; etapaDestino: Etapa }[];
+}
+
+/** Devolvida = voltou ao rascunho por devolução do gestor (e continua rascunho). */
+export function estaDevolvida(sol: Pick<DetalheBruto, 'etapaAtual' | 'historico'>): boolean {
+  return sol.etapaAtual === 'RASCUNHO' && sol.historico.some((h) => h.etapaOrigem === 'APROVACAO_GESTOR' && h.etapaDestino === 'RASCUNHO');
+}
+
 export interface SolicitacaoService {
   criar(dados: Omit<CriarSolicitacaoInput, 'solicitanteId' | 'departamentoId'>, usuario: UsuarioReq): Promise<unknown>;
   buscarPorId(id: string, usuario: UsuarioReq): Promise<unknown>;
@@ -40,6 +55,24 @@ export function criarSolicitacaoService(
   notificacaoService?: NotificacaoService,
   appUrl?: string,
 ): SolicitacaoService {
+  /** Acrescenta ao detalhe o que depende de quem está olhando: `devolvida`, `acoesPermitidas` e os destinos. */
+  async function enriquecerDetalhe(sol: DetalheBruto, usuario: UsuarioReq) {
+    const limiteDispensa = await solicitacaoRepo.buscarLimiteDispensa();
+    const selecionada = sol.cotacoes.find((c) => c.selecionada);
+    const acoes = calcularAcoesPermitidas({
+      solicitacao: {
+        etapaAtual: sol.etapaAtual,
+        solicitanteId: sol.solicitanteId,
+        gestorDepartamentoId: sol.departamento.gestorId,
+        totalItens: sol.itens.length,
+        cotacaoSelecionadaValor: selecionada ? Number(selecionada.valorTotal) : null,
+      },
+      usuario,
+      limiteDispensa,
+    });
+    return { ...sol, devolvida: estaDevolvida(sol), ...acoes };
+  }
+
   return {
     async criar({ titulo, justificativa, itens }, usuario) {
       if (usuario.perfil !== 'SOLICITANTE') {
@@ -63,7 +96,7 @@ export function criarSolicitacaoService(
       const sol = await solicitacaoRepo.buscarComDetalhes(id, whereVisibilidade);
       // 404 (não 403) para não revelar que a solicitação existe
       if (!sol) throw new AppError(404, 'Solicitação não encontrada', 'NAO_ENCONTRADO');
-      return sol;
+      return enriquecerDetalhe(sol as DetalheBruto, usuario);
     },
 
     async listar(filtros, usuario) {
@@ -125,7 +158,7 @@ export function criarSolicitacaoService(
         });
       }
 
-      return resultado;
+      return enriquecerDetalhe(resultado as DetalheBruto, usuario);
     },
 
     async adicionarItem(solicitacaoId, item, usuario) {

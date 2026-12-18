@@ -549,6 +549,117 @@ describe('GET /api/solicitacoes — filtros e paginação', () => {
 // ---------------------------------------------------------------------------
 // GET /api/solicitacoes — visibilidade por perfil
 // ---------------------------------------------------------------------------
+describe('GET /api/solicitacoes/:id — acoesPermitidas, destinoDasAcoes e devolvida', () => {
+  const detalhe = async (token: string, id: string) => {
+    const res = await request(app).get(`/api/solicitacoes/${id}`).set('Authorization', `Bearer ${token}`);
+    return res;
+  };
+  const acoes = async (token: string, id: string) => (await detalhe(token, id)).body.acoesPermitidas as string[];
+
+  it('RASCUNHO: o dono pode editar, enviar e cancelar; o admin só cancela', async () => {
+    const id = await criarSolicitacao(tokens.alice);
+    expect(await acoes(tokens.alice, id)).toEqual(['EDITAR', 'SUBMETER', 'CANCELAR']);
+    expect(await acoes(tokens.admin, id)).toEqual(['CANCELAR']);
+  });
+
+  it('APROVACAO_GESTOR: o gestor do departamento aprova, devolve ou reprova; o dono só cancela', async () => {
+    const id = await criarSolicitacao(tokens.alice);
+    await avancarAte(id, 'APROVACAO_GESTOR');
+    expect(await acoes(tokens.bob, id)).toEqual(['APROVAR_GESTOR', 'DEVOLVER', 'REPROVAR_GESTOR']);
+    expect(await acoes(tokens.alice, id)).toEqual(['CANCELAR']);
+    expect(await acoes(tokens.admin, id)).toEqual(['CANCELAR']);
+  });
+
+  it('COTACAO: Compras só avança com cotação selecionada; o destino depende do valor (fonte única: o back-end)', async () => {
+    const id = await criarSolicitacao(tokens.alice);
+    await avancarAte(id, 'APROVACAO_GESTOR');
+    await transicionar(tokens.bob, id, { acao: 'APROVAR_GESTOR' });
+    expect(await acoes(tokens.carol, id)).toEqual([]); // sem cotação selecionada
+    const cot = await prisma.cotacao.create({ data: { solicitacaoId: id, fornecedor: 'X', valorTotal: 9999999, prazoEntregaDias: 5, selecionada: true, criadoPorId: ids.carol } });
+
+    let res = await detalhe(tokens.carol, id);
+    expect(res.body.acoesPermitidas).toEqual(['AVANCAR_COTACAO']);
+    expect(res.body.destinoDasAcoes.AVANCAR_COTACAO).toBe('APROVACAO_FINANCEIRA');
+
+    await prisma.cotacao.update({ where: { id: cot.id }, data: { valorTotal: 1 } });
+    res = await detalhe(tokens.carol, id);
+    expect(res.body.destinoDasAcoes.AVANCAR_COTACAO).toBe('CONCLUIDA'); // abaixo do limite de dispensa
+    expect(await acoes(tokens.bob, id)).toEqual([]); // o gestor não age em cotação
+  });
+
+  it('APROVACAO_FINANCEIRA: só o financeiro aprova ou reprova', async () => {
+    const id = await criarSolicitacao(tokens.alice);
+    await avancarAte(id, 'APROVACAO_FINANCEIRA');
+    expect(await acoes(tokens.dan, id)).toEqual(['APROVAR_FINANCEIRO', 'REPROVAR_FINANCEIRO']);
+    expect(await acoes(tokens.carol, id)).toEqual([]);
+    expect(await acoes(tokens.admin, id)).toEqual(['CANCELAR']);
+  });
+
+  it('etapas finais: nenhuma ação, nem para o admin', async () => {
+    const id = await criarSolicitacao(tokens.alice);
+    await transicionar(tokens.admin, id, { acao: 'CANCELAR', comentario: 'x' });
+    expect(await acoes(tokens.admin, id)).toEqual([]);
+    expect(await acoes(tokens.alice, id)).toEqual([]);
+  });
+
+  it('as ações listadas são exatamente as que a transição aceita (mesma regra)', async () => {
+    const id = await criarSolicitacao(tokens.alice);
+    await avancarAte(id, 'APROVACAO_GESTOR');
+    const todas = ['SUBMETER', 'CANCELAR', 'DEVOLVER', 'APROVAR_GESTOR', 'REPROVAR_GESTOR', 'AVANCAR_COTACAO', 'APROVAR_FINANCEIRO', 'REPROVAR_FINANCEIRO'];
+    const permitidas = await acoes(tokens.bob, id);
+    for (const acao of todas.filter((a) => !permitidas.includes(a))) {
+      const res = await transicionar(tokens.bob, id, { acao, motivo: 'x', comentario: 'x' });
+      expect([403, 409, 422], `${acao} não listada deveria ser recusada`).toContain(res.status);
+    }
+    const aprovada = await transicionar(tokens.bob, id, { acao: 'APROVAR_GESTOR' });
+    expect(aprovada.status).toBe(200);
+  });
+
+  it('a resposta da transição já traz as ações do usuário na nova etapa', async () => {
+    const id = await criarSolicitacao(tokens.alice);
+    const res = await transicionar(tokens.alice, id, { acao: 'SUBMETER' });
+    expect(res.body.etapaAtual).toBe('APROVACAO_GESTOR');
+    expect(res.body.acoesPermitidas).toEqual(['CANCELAR']);
+  });
+
+  it('devolvida: true no detalhe e na listagem só enquanto está no rascunho devolvido', async () => {
+    const nuncaEnviada = await criarSolicitacao(tokens.alice);
+    const id = await criarSolicitacao(tokens.alice);
+    await transicionar(tokens.alice, id, { acao: 'SUBMETER' });
+    expect((await detalhe(tokens.alice, id)).body.devolvida).toBe(false);
+
+    await transicionar(tokens.bob, id, { acao: 'DEVOLVER', comentario: 'Ajustar' });
+    expect((await detalhe(tokens.alice, id)).body.devolvida).toBe(true);
+    expect((await detalhe(tokens.alice, nuncaEnviada)).body.devolvida).toBe(false);
+
+    const lista = await request(app).get('/api/solicitacoes?pageSize=100').set('Authorization', `Bearer ${tokens.alice}`);
+    const porId = new Map((lista.body.data as { id: string; devolvida: boolean }[]).map((s) => [s.id, s.devolvida]));
+    expect(porId.get(id)).toBe(true);
+    expect(porId.get(nuncaEnviada)).toBe(false);
+
+    const ordenada = await request(app).get('/api/solicitacoes?ordenarPor=valorTotal&pageSize=100').set('Authorization', `Bearer ${tokens.alice}`);
+    expect((ordenada.body.data as { id: string; devolvida: boolean }[]).find((s) => s.id === id)?.devolvida).toBe(true);
+
+    await transicionar(tokens.alice, id, { acao: 'SUBMETER' }); // reenviada: deixa de ser "devolvida"
+    expect((await detalhe(tokens.alice, id)).body.devolvida).toBe(false);
+  });
+
+  it('a reprovação grava o motivo também na linha do tempo (histórico)', async () => {
+    const id = await criarSolicitacao(tokens.alice);
+    await transicionar(tokens.alice, id, { acao: 'SUBMETER' });
+    await transicionar(tokens.bob, id, { acao: 'REPROVAR_GESTOR', motivo: 'Fora do orçamento' });
+    const ultimo = ((await detalhe(tokens.alice, id)).body.historico as { etapaDestino: string; comentario: string }[]).at(-1);
+    expect(ultimo).toMatchObject({ etapaDestino: 'REPROVADA', comentario: 'Fora do orçamento' });
+  });
+
+  it('solicitação invisível → 404 (sem vazar acoesPermitidas)', async () => {
+    const id = await criarSolicitacao(tokens.alice); // rascunho nunca enviado: o gestor não vê
+    const res = await detalhe(tokens.bob, id);
+    expect(res.status).toBe(404);
+    expect(res.body.acoesPermitidas).toBeUndefined();
+  });
+});
+
 describe('GET /api/solicitacoes?aguardandoMinhaAcao=true', () => {
   const listar = (token: string, query = '') =>
     request(app).get(`/api/solicitacoes?aguardandoMinhaAcao=true&pageSize=100${query}`).set('Authorization', `Bearer ${token}`);
