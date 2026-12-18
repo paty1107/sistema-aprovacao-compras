@@ -2,6 +2,7 @@ import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ATRASO_BUSCA_MS, FiltrosSolicitacoes } from '@/components/filtros-solicitacoes';
+import type { Perfil } from '@/lib/perfis';
 import { ESTADO_PADRAO, type EstadoLista } from '@/lib/filtros-lista';
 
 const push = vi.fn();
@@ -15,8 +16,8 @@ const DEPTOS = [
   { id: '4a3b9d2f-6e5b-4c7a-8b8f-2d3e4f5a6b7c', nome: 'Financeiro' },
 ];
 
-function renderizar(estado: Partial<EstadoLista> = {}) {
-  return render(<FiltrosSolicitacoes estado={{ ...ESTADO_PADRAO, ...estado }} departamentos={DEPTOS} />);
+function renderizar(estado: Partial<EstadoLista> = {}, perfil: Perfil = 'GESTOR') {
+  return render(<FiltrosSolicitacoes perfil={perfil} estado={{ ...ESTADO_PADRAO, ...estado }} departamentos={DEPTOS} />);
 }
 const ultimaUrl = () => push.mock.calls.at(-1)?.[0] as string;
 const queryDaUltimaUrl = () => new URLSearchParams(ultimaUrl().split('?')[1] ?? '');
@@ -40,7 +41,7 @@ describe('FiltrosSolicitacoes — refletem na URL', () => {
     await userEvent.click(screen.getByRole('checkbox', { name: 'Cotação' }));
     expect(queryDaUltimaUrl().getAll('etapa')).toEqual(['COTACAO']);
 
-    rerender(<FiltrosSolicitacoes estado={{ ...ESTADO_PADRAO, etapa: ['COTACAO'] }} departamentos={DEPTOS} />);
+    rerender(<FiltrosSolicitacoes perfil="GESTOR" estado={{ ...ESTADO_PADRAO, etapa: ['COTACAO'] }} departamentos={DEPTOS} />);
     await userEvent.click(screen.getByRole('checkbox', { name: 'Concluída' }));
     expect(queryDaUltimaUrl().getAll('etapa')).toEqual(['COTACAO', 'CONCLUIDA']);
   });
@@ -123,9 +124,22 @@ describe('FiltrosSolicitacoes — busca com espera (debounce)', () => {
   it('o campo acompanha a URL quando ela muda por fora (botão voltar)', () => {
     const { rerender } = renderizar({ busca: 'mesa' });
     expect(screen.getByLabelText('Buscar')).toHaveValue('mesa');
-    rerender(<FiltrosSolicitacoes estado={{ ...ESTADO_PADRAO, busca: undefined }} departamentos={DEPTOS} />);
+    rerender(<FiltrosSolicitacoes perfil="GESTOR" estado={{ ...ESTADO_PADRAO, busca: undefined }} departamentos={DEPTOS} />);
     expect(screen.getByLabelText('Buscar')).toHaveValue('');
     expect(push).not.toHaveBeenCalled(); // não gera navegação em loop
+  });
+});
+
+describe('FiltrosSolicitacoes — filtro de departamento por perfil', () => {
+  it('SOLICITANTE não vê o filtro de Departamento', () => {
+    renderizar({}, 'SOLICITANTE');
+    expect(screen.queryByLabelText('Departamento')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Buscar')).toBeInTheDocument(); // os demais filtros continuam
+  });
+
+  it.each(['GESTOR', 'COMPRAS', 'FINANCEIRO', 'ADMIN'] as const)('%s vê o filtro de Departamento', (perfil) => {
+    renderizar({}, perfil);
+    expect(screen.getByLabelText('Departamento')).toBeInTheDocument();
   });
 });
 
@@ -133,6 +147,12 @@ describe('FiltrosSolicitacoes — Limpar filtros', () => {
   it('fica desabilitado sem filtros', () => {
     renderizar();
     expect(screen.getByRole('button', { name: 'Limpar filtros' })).toBeDisabled();
+  });
+
+  it('também desliga o atalho "aguardando minha ação"', async () => {
+    renderizar({ acao: true });
+    await userEvent.click(screen.getByRole('button', { name: 'Limpar filtros' }));
+    expect(queryDaUltimaUrl().has('acao')).toBe(false);
   });
 
   it('remove todos os filtros da URL, mas mantém a ordenação', async () => {

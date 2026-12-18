@@ -8,12 +8,14 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useDebounce } from '@/hooks/use-debounce';
 import { ETAPAS, ROTULO_ETAPA, type Etapa } from '@/lib/etapas';
+import type { Perfil } from '@/lib/perfis';
 import { paraQuery, temFiltrosAtivos, type EstadoLista } from '@/lib/filtros-lista';
 
 export const ATRASO_BUSCA_MS = 300;
 
 interface Props {
   estado: EstadoLista;
+  perfil: Perfil;
   departamentos: { id: string; nome: string }[];
 }
 
@@ -23,7 +25,9 @@ const campoBase = 'h-11 w-full rounded-md border border-input bg-card px-3 text-
  * Filtros controlados pela URL: cada mudança monta a nova query string e navega (router.push).
  * Quem lê a URL e busca os dados é o Server Component da página; aqui só se escreve na URL.
  */
-export function FiltrosSolicitacoes({ estado, departamentos }: Props) {
+export function FiltrosSolicitacoes({ estado, perfil, departamentos }: Props) {
+  // O solicitante só enxerga as próprias solicitações: filtrar por departamento não faria sentido.
+  const mostrarDepartamento = perfil !== 'SOLICITANTE';
   const router = useRouter();
   const pathname = usePathname();
   const idBase = useId();
@@ -63,7 +67,7 @@ export function FiltrosSolicitacoes({ estado, departamentos }: Props) {
   function limpar() {
     ultimaBuscaNaUrl.current = '';
     setBusca('');
-    navegar({ etapa: [], departamentoId: undefined, de: undefined, ate: undefined, atrasadas: false, busca: undefined });
+    navegar({ etapa: [], departamentoId: undefined, de: undefined, ate: undefined, atrasadas: false, acao: false, busca: undefined });
   }
 
   const ativos = temFiltrosAtivos(estado) || busca.trim() !== '';
@@ -93,6 +97,7 @@ export function FiltrosSolicitacoes({ estado, departamentos }: Props) {
           </div>
         </div>
 
+        {mostrarDepartamento && (
         <div className="space-y-2">
           <Label htmlFor={`${idBase}-depto`}>Departamento</Label>
           <select
@@ -109,6 +114,7 @@ export function FiltrosSolicitacoes({ estado, departamentos }: Props) {
             ))}
           </select>
         </div>
+        )}
 
         <details className="group relative space-y-2">
           <summary className="list-none">

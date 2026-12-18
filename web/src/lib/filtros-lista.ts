@@ -16,6 +16,8 @@ export interface EstadoLista {
   de?: string;
   ate?: string;
   atrasadas: boolean;
+  /** Atalho "Aguardando minha ação": a API decide, por perfil, o que depende do usuário. */
+  acao: boolean;
   busca?: string;
   pagina: number;
   itens: number;
@@ -26,6 +28,7 @@ export interface EstadoLista {
 export const ESTADO_PADRAO: EstadoLista = {
   etapa: [],
   atrasadas: false,
+  acao: false,
   pagina: 1,
   itens: POR_PAGINA_PADRAO,
   ordenarPor: 'criadoEm',
@@ -66,6 +69,7 @@ export function lerEstado(params: Parametros): EstadoLista {
     de: dataValida(primeiro(params['de'])),
     ate: dataValida(primeiro(params['ate'])),
     atrasadas: primeiro(params['atrasadas']) === '1',
+    acao: primeiro(params['acao']) === '1',
     busca: busca || undefined,
     pagina: Number.isInteger(pagina) && pagina >= 1 ? pagina : 1,
     itens: (OPCOES_POR_PAGINA as readonly number[]).includes(itens) ? itens : POR_PAGINA_PADRAO,
@@ -89,6 +93,7 @@ export function paraQuery(base: EstadoLista, mudancas: Partial<EstadoLista> = {}
   if (e.de) q.set('de', e.de);
   if (e.ate) q.set('ate', e.ate);
   if (e.atrasadas) q.set('atrasadas', '1');
+  if (e.acao) q.set('acao', '1');
   if (e.busca) q.set('busca', e.busca);
   if (e.ordenarPor !== ESTADO_PADRAO.ordenarPor || e.ordem !== ESTADO_PADRAO.ordem) {
     q.set('ordenarPor', e.ordenarPor);
@@ -101,7 +106,7 @@ export function paraQuery(base: EstadoLista, mudancas: Partial<EstadoLista> = {}
 
 /** Só os filtros (sem página, itens e ordenação): usado na exportação. */
 export function paraQueryFiltros(e: EstadoLista): string {
-  return paraQuery({ ...ESTADO_PADRAO, etapa: e.etapa, departamentoId: e.departamentoId, de: e.de, ate: e.ate, atrasadas: e.atrasadas, busca: e.busca });
+  return paraQuery({ ...ESTADO_PADRAO, etapa: e.etapa, departamentoId: e.departamentoId, de: e.de, ate: e.ate, atrasadas: e.atrasadas, acao: e.acao, busca: e.busca });
 }
 
 function filtrosDaApi(e: EstadoLista, q: URLSearchParams) {
@@ -111,6 +116,7 @@ function filtrosDaApi(e: EstadoLista, q: URLSearchParams) {
   if (e.de) q.set('criadoDe', `${e.de}T00:00:00-03:00`);
   if (e.ate) q.set('criadoAte', `${e.ate}T23:59:59.999-03:00`);
   if (e.atrasadas) q.set('atrasadas', 'true');
+  if (e.acao) q.set('aguardandoMinhaAcao', 'true');
   if (e.busca) q.set('busca', e.busca);
 }
 
@@ -133,7 +139,7 @@ export function paraQueryApiExportacao(e: EstadoLista): URLSearchParams {
 }
 
 export function temFiltrosAtivos(e: EstadoLista): boolean {
-  return e.etapa.length > 0 || Boolean(e.departamentoId || e.de || e.ate || e.busca) || e.atrasadas;
+  return e.etapa.length > 0 || Boolean(e.departamentoId || e.de || e.ate || e.busca) || e.atrasadas || e.acao;
 }
 
 /** Ordem do próximo clique no cabeçalho: coluna nova começa em ascendente; a atual alterna. */
