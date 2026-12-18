@@ -31,13 +31,25 @@ Health-check: `GET http://localhost:3001/api/health` → `200` com o banco ok, `
 
 > **Senha de todos:** `Seed@123` — apenas para desenvolvimento local.
 
-| E-mail                   | Perfil       | Departamento |
-|--------------------------|--------------|--------------|
-| alice@flowdesk.local     | SOLICITANTE  | TI           |
-| bob@flowdesk.local       | GESTOR       | TI (gestor)  |
-| carol@flowdesk.local     | COMPRAS      | Compras      |
-| dan@flowdesk.local       | FINANCEIRO   | Financeiro   |
-| admin@flowdesk.local     | ADMIN        | —            |
+| E-mail                   | Perfil       | Departamento        |
+|--------------------------|--------------|---------------------|
+| alice@flowdesk.local     | SOLICITANTE  | TI                  |
+| bruno@flowdesk.local     | SOLICITANTE  | TI                  |
+| fernanda@flowdesk.local  | SOLICITANTE  | RH                  |
+| helena@flowdesk.local    | SOLICITANTE  | Marketing           |
+| julia@flowdesk.local     | SOLICITANTE  | Operações           |
+| bob@flowdesk.local       | GESTOR       | TI (gestor)         |
+| gustavo@flowdesk.local   | GESTOR       | RH (gestor)         |
+| igor@flowdesk.local      | GESTOR       | Marketing (gestor)  |
+| kleber@flowdesk.local    | GESTOR       | Operações (gestor)  |
+| carol@flowdesk.local     | COMPRAS      | Compras             |
+| dan@flowdesk.local       | FINANCEIRO   | Financeiro          |
+| admin@flowdesk.local     | ADMIN        | —                   |
+
+O seed cria 20 solicitações em todas as etapas (inclusive atrasadas, devolvidas, reprovadas e
+canceladas) **pelos services da API**, com um relógio controlado para datas passadas coerentes.
+**Atenção:** `npm run db:seed` apaga todas as solicitações existentes antes de recriá-las e
+recusa rodar com `NODE_ENV=production`.
 
 Login: `POST /api/auth/login` com `{ "email": "...", "senha": "Seed@123" }`
 

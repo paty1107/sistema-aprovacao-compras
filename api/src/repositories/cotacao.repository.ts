@@ -1,4 +1,5 @@
 import type { PrismaClient } from '../generated/prisma/client.js';
+import { relogioSistema, type Relogio } from '../lib/relogio.js';
 
 export interface CriarCotacaoInput {
   solicitacaoId: string;
@@ -24,7 +25,7 @@ export interface CotacaoRepository {
   atualizar(cotacaoId: string, dados: AtualizarCotacaoInput): Promise<unknown>;
 }
 
-export function criarCotacaoRepository(prisma: PrismaClient): CotacaoRepository {
+export function criarCotacaoRepository(prisma: PrismaClient, relogio: Relogio = relogioSistema): CotacaoRepository {
   return {
     listar(solicitacaoId) {
       return prisma.cotacao.findMany({
@@ -36,7 +37,7 @@ export function criarCotacaoRepository(prisma: PrismaClient): CotacaoRepository 
 
     criar({ solicitacaoId, fornecedor, valorTotal, prazoEntregaDias, observacao, criadoPorId }) {
       return prisma.cotacao.create({
-        data: { solicitacaoId, fornecedor, valorTotal, prazoEntregaDias, observacao, criadoPorId },
+        data: { solicitacaoId, fornecedor, valorTotal, prazoEntregaDias, observacao, criadoPorId, criadoEm: relogio() },
         include: { criadoPor: { select: { id: true, nome: true } } },
       });
     },

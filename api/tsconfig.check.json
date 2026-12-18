@@ -4,5 +4,5 @@
     "noEmit": true,
     "rootDir": "."
   },
-  "include": ["src", "tests", "prisma.config.ts", "vitest.config.ts", "eslint.config.js"]
+  "include": ["src", "tests", "prisma/seed.ts", "prisma/seed", "prisma.config.ts", "vitest.config.ts", "eslint.config.js"]
 }

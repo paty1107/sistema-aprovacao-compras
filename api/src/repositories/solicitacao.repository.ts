@@ -2,6 +2,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 import type { Etapa } from '../generated/prisma/enums.js';
 import type { PrismaClient } from '../generated/prisma/client.js';
 import { AppError } from '../errors/app-error.js';
+import { relogioSistema, type Relogio } from '../lib/relogio.js';
 
 export interface FiltrosListagem {
   /** Cláusula de visibilidade calculada pelo service (nunca vem do HTTP direto) */
@@ -152,12 +153,13 @@ export interface SolicitacaoRepository {
   buscarItemDaSolicitacao(solicitacaoId: string, itemId: string): Promise<{ id: string } | null>;
 }
 
-export function criarSolicitacaoRepository(prisma: PrismaClient): SolicitacaoRepository {
+export function criarSolicitacaoRepository(prisma: PrismaClient, relogio: Relogio = relogioSistema): SolicitacaoRepository {
   return {
     async criar({ titulo, justificativa, solicitanteId, departamentoId, itens }) {
       // A transação contém apenas writes. O findUnique com includes fica fora
       // para evitar que o Prisma execute os sub-queries de includes em paralelo
       // no mesmo PoolClient da transação (o que gera DeprecationWarning no pg@8).
+      const agora = relogio();
       const { id } = await prisma.$transaction(async (tx) => {
         const sol = await tx.solicitacao.create({
           data: {
@@ -165,6 +167,9 @@ export function criarSolicitacaoRepository(prisma: PrismaClient): SolicitacaoRep
             justificativa,
             solicitanteId,
             departamentoId,
+            criadoEm: agora,
+            etapaIniciadaEm: agora,
+            atualizadoEm: agora,
             itens: { create: itens },
           },
           select: { id: true },
@@ -175,6 +180,7 @@ export function criarSolicitacaoRepository(prisma: PrismaClient): SolicitacaoRep
             etapaOrigem: null,
             etapaDestino: 'RASCUNHO',
             usuarioId: solicitanteId,
+            criadoEm: agora,
           },
         });
         return sol;
@@ -308,7 +314,7 @@ export function criarSolicitacaoRepository(prisma: PrismaClient): SolicitacaoRep
       const slaConfig = (!ETAPAS_TERMINAIS.includes(novaEtapa) && novaEtapa !== 'RASCUNHO')
         ? await prisma.configuracaoSLA.findUnique({ where: { etapa: novaEtapa } })
         : null;
-      const agora = new Date();
+      const agora = relogio();
       const prazoEtapaAtual = slaConfig
         ? new Date(agora.getTime() + slaConfig.prazoHoras * 3_600_000)
         : null;
@@ -320,6 +326,7 @@ export function criarSolicitacaoRepository(prisma: PrismaClient): SolicitacaoRep
             data: {
               etapaAtual: novaEtapa,
               etapaIniciadaEm: agora,
+              atualizadoEm: agora,
               prazoEtapaAtual,
               ...(motivoReprovacao != null ? { motivoReprovacao } : {}),
             },
@@ -334,6 +341,7 @@ export function criarSolicitacaoRepository(prisma: PrismaClient): SolicitacaoRep
               etapaDestino: novaEtapa,
               usuarioId,
               comentario,
+              criadoEm: agora,
             },
           });
         });
