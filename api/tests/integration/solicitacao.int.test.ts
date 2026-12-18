@@ -549,6 +549,108 @@ describe('GET /api/solicitacoes — filtros e paginação', () => {
 // ---------------------------------------------------------------------------
 // GET /api/solicitacoes — visibilidade por perfil
 // ---------------------------------------------------------------------------
+describe('GET /api/solicitacoes?aguardandoMinhaAcao=true', () => {
+  const listar = (token: string, query = '') =>
+    request(app).get(`/api/solicitacoes?aguardandoMinhaAcao=true&pageSize=100${query}`).set('Authorization', `Bearer ${token}`);
+  const idsDe = (res: request.Response) => (res.body.data as { id: string }[]).map((s) => s.id);
+
+  it('SOLICITANTE: seus rascunhos e devolvidas; não o que já foi enviado', async () => {
+    const rascunho = await criarSolicitacao(tokens.alice);
+    const enviada = await criarSolicitacao(tokens.alice);
+    await transicionar(tokens.alice, enviada, { acao: 'SUBMETER' });
+    const devolvida = await criarSolicitacao(tokens.alice);
+    await transicionar(tokens.alice, devolvida, { acao: 'SUBMETER' });
+    await transicionar(tokens.bob, devolvida, { acao: 'DEVOLVER', comentario: 'Ajustar' });
+
+    const res = await listar(tokens.alice);
+    expect(res.status).toBe(200);
+    expect(idsDe(res)).toEqual(expect.arrayContaining([rascunho, devolvida]));
+    expect(idsDe(res)).not.toContain(enviada);
+    expect((res.body.data as { etapaAtual: string }[]).every((s) => s.etapaAtual === 'RASCUNHO')).toBe(true);
+  });
+
+  it('GESTOR: APROVACAO_GESTOR do seu departamento; rascunhos e etapas posteriores ficam de fora', async () => {
+    const rascunho = await criarSolicitacao(tokens.alice);
+    const noGestor = await criarSolicitacao(tokens.alice);
+    await transicionar(tokens.alice, noGestor, { acao: 'SUBMETER' });
+    const emCotacao = await criarSolicitacao(tokens.alice);
+    await avancarAte(emCotacao, 'COTACAO');
+
+    const ids = idsDe(await listar(tokens.bob));
+    expect(ids).toContain(noGestor);
+    expect(ids).not.toContain(rascunho);
+    expect(ids).not.toContain(emCotacao);
+  });
+
+  it('COMPRAS: etapa COTACAO', async () => {
+    const emCotacao = await criarSolicitacao(tokens.alice);
+    await avancarAte(emCotacao, 'COTACAO');
+    const noFinanceiro = await criarSolicitacao(tokens.alice);
+    await avancarAte(noFinanceiro, 'APROVACAO_FINANCEIRA');
+    const ids = idsDe(await listar(tokens.carol));
+    expect(ids).toContain(emCotacao);
+    expect(ids).not.toContain(noFinanceiro);
+  });
+
+  it('FINANCEIRO: etapa APROVACAO_FINANCEIRA', async () => {
+    const emCotacao = await criarSolicitacao(tokens.alice);
+    await avancarAte(emCotacao, 'COTACAO');
+    const noFinanceiro = await criarSolicitacao(tokens.alice);
+    await avancarAte(noFinanceiro, 'APROVACAO_FINANCEIRA');
+    const ids = idsDe(await listar(tokens.dan));
+    expect(ids).toContain(noFinanceiro);
+    expect(ids).not.toContain(emCotacao);
+  });
+
+  it('ADMIN não tem ação pendente: lista vazia', async () => {
+    await criarSolicitacao(tokens.alice);
+    const res = await listar(tokens.admin);
+    expect(res.status).toBe(200);
+    expect(res.body.meta.total).toBe(0);
+  });
+
+  it('a quantidade (meta.total) bate com a lista e combina com outros filtros', async () => {
+    await criarSolicitacao(tokens.alice);
+    await criarSolicitacao(tokens.alice);
+    const contagem = await request(app).get('/api/solicitacoes?aguardandoMinhaAcao=true&pageSize=1').set('Authorization', `Bearer ${tokens.alice}`);
+    const completa = await listar(tokens.alice);
+    expect(contagem.body.meta.total).toBe((completa.body.data as unknown[]).length);
+    expect(contagem.body.meta.total).toBeGreaterThanOrEqual(2);
+    const combinada = await listar(tokens.alice, '&etapa=COTACAO');
+    expect(combinada.body.meta.total).toBe(0);
+  });
+
+  it('valor inválido → 422', async () => {
+    const res = await request(app).get('/api/solicitacoes?aguardandoMinhaAcao=talvez').set('Authorization', `Bearer ${tokens.alice}`);
+    expect(res.status).toBe(422);
+  });
+});
+
+describe('GET /api/solicitacoes?ordenarPor=valorTotal — usa o valor exibido (cotado, senão estimado)', () => {
+  it('ordena por cotado quando existe e por estimado quando não existe', async () => {
+    const a = await criarSolicitacao(tokens.alice, 3); // estimado 300, sem cotação → 300
+    const b = await criarSolicitacao(tokens.alice, 2); // estimado 200, cotado 150,50 → 150,5
+    const c = await criarSolicitacao(tokens.alice, 1); // estimado 100, sem cotação → 100
+    await prisma.solicitacao.update({ where: { id: b }, data: { etapaAtual: 'COTACAO' } });
+    await prisma.cotacao.create({ data: { solicitacaoId: b, fornecedor: 'A', valorTotal: 150.5, prazoEntregaDias: 3, selecionada: true, criadoPorId: ids.carol } });
+
+    const ordem = async (dir: 'asc' | 'desc') => {
+      const res = await request(app).get(`/api/solicitacoes?ordenarPor=valorTotal&ordem=${dir}&pageSize=100`).set('Authorization', `Bearer ${tokens.alice}`);
+      return (res.body.data as { id: string }[]).map((s) => s.id).filter((id) => [a, b, c].includes(id));
+    };
+    expect(await ordem('asc')).toEqual([c, b, a]);
+    expect(await ordem('desc')).toEqual([a, b, c]);
+  });
+
+  it('empates de valor se desempatam pelo número (paginação estável)', async () => {
+    const x = await criarSolicitacao(tokens.alice);
+    const y = await criarSolicitacao(tokens.alice);
+    const res = await request(app).get('/api/solicitacoes?ordenarPor=valorTotal&ordem=asc&pageSize=100').set('Authorization', `Bearer ${tokens.alice}`);
+    const ordem = (res.body.data as { id: string }[]).map((s) => s.id);
+    expect(ordem.indexOf(x)).toBeLessThan(ordem.indexOf(y));
+  });
+});
+
 describe('GET /api/solicitacoes — visibilidade por perfil', () => {
   it('SOLICITANTE vê apenas suas próprias solicitações', async () => {
     const id = await criarSolicitacao(tokens.alice);
@@ -558,12 +660,48 @@ describe('GET /api/solicitacoes — visibilidade por perfil', () => {
     expect(data.some((s) => s.id === id)).toBe(true);
   });
 
-  it('GESTOR vê as solicitações do seu departamento', async () => {
+  it('GESTOR vê as solicitações do seu departamento que já foram enviadas', async () => {
     const id = await criarSolicitacao(tokens.alice); // Alice está no dept de Bob
+    await transicionar(tokens.alice, id, { acao: 'SUBMETER' });
     const res = await request(app).get('/api/solicitacoes').set('Authorization', `Bearer ${tokens.bob}`);
     expect(res.status).toBe(200);
     const data = res.body.data as { id: string }[];
     expect(data.some((s) => s.id === id)).toBe(true);
+  });
+
+  it('GESTOR NÃO vê rascunho que nunca foi enviado (listagem e detalhe)', async () => {
+    const id = await criarSolicitacao(tokens.alice);
+    const lista = await request(app).get('/api/solicitacoes?pageSize=100').set('Authorization', `Bearer ${tokens.bob}`);
+    expect((lista.body.data as { id: string }[]).some((s) => s.id === id)).toBe(false);
+    const detalhe = await request(app).get(`/api/solicitacoes/${id}`).set('Authorization', `Bearer ${tokens.bob}`);
+    expect(detalhe.status).toBe(404);
+    // a dona continua vendo
+    expect((await request(app).get(`/api/solicitacoes/${id}`).set('Authorization', `Bearer ${tokens.alice}`)).status).toBe(200);
+  });
+
+  it('GESTOR continua vendo a solicitação que ele devolveu ao rascunho (histórico passou por APROVACAO_GESTOR)', async () => {
+    const id = await criarSolicitacao(tokens.alice);
+    await transicionar(tokens.alice, id, { acao: 'SUBMETER' });
+    await transicionar(tokens.bob, id, { acao: 'DEVOLVER', comentario: 'Falta justificar' });
+
+    const lista = await request(app).get('/api/solicitacoes?etapa=RASCUNHO&pageSize=100').set('Authorization', `Bearer ${tokens.bob}`);
+    const linha = (lista.body.data as { id: string; etapaAtual: string }[]).find((s) => s.id === id);
+    expect(linha?.etapaAtual).toBe('RASCUNHO');
+    expect((await request(app).get(`/api/solicitacoes/${id}`).set('Authorization', `Bearer ${tokens.bob}`)).status).toBe(200);
+  });
+
+  it('GESTOR de outro departamento não vê nem a solicitação enviada', async () => {
+    const id = await criarSolicitacao(tokens.alice);
+    await transicionar(tokens.alice, id, { acao: 'SUBMETER' });
+    const outroDept = await prisma.departamento.create({ data: { nome: `Outro ${Date.now()}` } });
+    const outro = await prisma.usuario.create({ data: { nome: 'Gestor B', email: `gb-${Date.now()}@test.local`, senhaHash: await bcrypt.hash(SENHA, 4), perfil: 'GESTOR', departamentoId: outroDept.id } });
+    try {
+      const token = await login(outro.email);
+      expect((await request(app).get(`/api/solicitacoes/${id}`).set('Authorization', `Bearer ${token}`)).status).toBe(404);
+    } finally {
+      await prisma.usuario.delete({ where: { id: outro.id } });
+      await prisma.departamento.delete({ where: { id: outroDept.id } });
+    }
   });
 
   it('COMPRAS não enxerga solicitações em RASCUNHO ou APROVACAO_GESTOR', async () => {

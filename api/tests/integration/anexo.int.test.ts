@@ -361,11 +361,18 @@ describe('POST /api/solicitacoes/:id/anexos — validação de etapa', () => {
 // ---------------------------------------------------------------------------
 
 describe('POST /api/solicitacoes/:id/anexos — permissão por perfil', () => {
-  it('GESTOR não pode anexar → 403 ACESSO_NEGADO (gestor vê a solicitação do seu dept, mas não tem permissão)', async () => {
+  it('GESTOR não pode anexar → 403 ACESSO_NEGADO (gestor vê a solicitação já enviada do seu dept, mas não tem permissão)', async () => {
     const id = await criarSolicitacao(tokens.alice);
+    await avancarAte(id, 'APROVACAO_GESTOR'); // o gestor só enxerga o que já foi enviado
     const res = await uploadArquivo(tokens.bob, id, PDF_BUF, 'doc.pdf', 'application/pdf');
     expect(res.status).toBe(403);
     expect(res.body.erro.codigo).toBe('ACESSO_NEGADO');
+  });
+
+  it('GESTOR não enxerga rascunho nunca enviado → 404', async () => {
+    const id = await criarSolicitacao(tokens.alice);
+    const res = await uploadArquivo(tokens.bob, id, PDF_BUF, 'doc.pdf', 'application/pdf');
+    expect(res.status).toBe(404);
   });
 
   it('FINANCEIRO não pode anexar → 404 (FINANCEIRO só vê solicitações que chegaram a APROVACAO_FINANCEIRA)', async () => {

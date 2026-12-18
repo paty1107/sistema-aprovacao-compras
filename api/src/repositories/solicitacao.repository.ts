@@ -13,6 +13,8 @@ export interface FiltrosListagem {
   criadoDe?: Date;
   criadoAte?: Date;
   atrasadas?: boolean;
+  /** Recorte "aguardando minha ação": o service o traduz em where (por perfil) e o junta à visibilidade. */
+  aguardandoMinhaAcao?: boolean;
   busca?: string;
   page?: number;
   pageSize?: number;
@@ -117,6 +119,15 @@ const INCLUDE_LISTAGEM = {
   itens: { select: { quantidade: true, valorUnitarioEstimado: true } },
   cotacoes: { where: { selecionada: true }, select: { valorTotal: true }, take: 1 },
 } as const;
+
+/** Valor exibido na lista e usado na ordenação: cotação selecionada, senão a soma estimada dos itens. */
+function valorExibido(s: {
+  itens: { quantidade: number; valorUnitarioEstimado: { toNumber(): number } }[];
+  cotacoes: { valorTotal: { toNumber(): number } }[];
+}): number {
+  const { valorEstimado, valorCotado } = resumirParaListagem({ itens: s.itens, cotacoes: s.cotacoes });
+  return valorCotado ?? valorEstimado;
+}
 
 /**
  * Linha da listagem: troca os arrays auxiliares por dois valores prontos.
@@ -250,20 +261,23 @@ export function criarSolicitacaoRepository(prisma: PrismaClient, relogio: Relogi
 
       const skip = (page - 1) * pageSize;
 
-      // Ordenação por valorTotal: busca IDs com cotação selecionada em memória para ordenar
+      // Ordenação por valor: o MESMO valor exibido na lista (cotado, senão estimado).
+      // Calculada em memória sobre os resultados filtrados; o desempate por número deixa a paginação estável.
       if (ordenarPor === 'valorTotal') {
-        const todasParaOrdenar = await prisma.solicitacao.findMany({
+        const todasBrutas = await prisma.solicitacao.findMany({
           where,
           select: {
             id: true,
+            numero: true,
+            itens: { select: { quantidade: true, valorUnitarioEstimado: true } },
             cotacoes: { where: { selecionada: true }, select: { valorTotal: true }, take: 1 },
           },
         });
+        const todasParaOrdenar = todasBrutas.map((s) => ({ id: s.id, numero: s.numero, valor: valorExibido(s) }));
 
         todasParaOrdenar.sort((a, b) => {
-          const va = Number(a.cotacoes[0]?.valorTotal ?? 0);
-          const vb = Number(b.cotacoes[0]?.valorTotal ?? 0);
-          return ordem === 'asc' ? va - vb : vb - va;
+          const dif = ordem === 'asc' ? a.valor - b.valor : b.valor - a.valor;
+          return dif !== 0 ? dif : a.numero - b.numero;
         });
 
         const total = todasParaOrdenar.length;

@@ -198,6 +198,27 @@ describe('GET /api/painel — visibilidade por perfil', () => {
     expect(etapas.includes('APROVACAO_GESTOR')).toBe(false);
   });
 
+  it('GESTOR não conta rascunhos nunca enviados, mas conta o que já passou por APROVACAO_GESTOR (inclusive devolvidas)', async () => {
+    const criar = async (titulo: string) =>
+      ((await request(app).post('/api/solicitacoes').set('Authorization', `Bearer ${tokens.alice}`)
+        .send({ titulo, justificativa: 'Teste de visibilidade do gestor', itens: [{ descricao: 'x', quantidade: 1, valorUnitarioEstimado: 10 }] })).body.id as string);
+    const transicao = (id: string, token: string, acao: string) =>
+      request(app).patch(`/api/solicitacoes/${id}/transicao`).set('Authorization', `Bearer ${token}`).send({ acao, comentario: 'Ajustar' });
+
+    await criar('Rascunho nunca enviado');
+    const enviada = await criar('Enviada');
+    await transicao(enviada, tokens.alice, 'SUBMETER');
+    const devolvida = await criar('Devolvida');
+    await transicao(devolvida, tokens.alice, 'SUBMETER');
+    await transicao(devolvida, tokens.bob, 'DEVOLVER');
+
+    const res = await request(app).get('/api/painel').set('Authorization', `Bearer ${tokens.bob}`);
+    expect(res.status).toBe(200);
+    const total = (etapa: string) => (res.body.totalPorEtapa as { etapa: string; total: number }[]).find((e) => e.etapa === etapa)?.total ?? 0;
+    expect(total('APROVACAO_GESTOR')).toBe(1);
+    expect(total('RASCUNHO')).toBe(1); // só a devolvida; o rascunho nunca enviado não aparece
+  });
+
   it('ADMIN vê métricas de todas as solicitações', async () => {
     // Cria 1 rascunho com Alice
     await request(app)

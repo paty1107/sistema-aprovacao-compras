@@ -29,7 +29,8 @@ export interface PainelRepository {
 function sqlVis(vis: FiltroVisibilidade): Prisma.Sql {
   if (vis.tipo === 'admin') return Prisma.sql``;
   if (vis.tipo === 'solicitante') return Prisma.sql`AND s."solicitanteId" = ${vis.id}`;
-  if (vis.tipo === 'departamento') return Prisma.sql`AND s."departamentoId" = ${vis.id}`;
+  // Gestor: só o que já passou por APROVACAO_GESTOR (rascunhos nunca enviados ficam de fora)
+  if (vis.tipo === 'departamento') return Prisma.sql`AND s."departamentoId" = ${vis.id} AND EXISTS (SELECT 1 FROM historico_etapas h WHERE h."solicitacaoId" = s.id AND h."etapaDestino" = 'APROVACAO_GESTOR')`;
   if (vis.tipo === 'compras') return Prisma.sql`AND EXISTS (SELECT 1 FROM historico_etapas h WHERE h."solicitacaoId" = s.id AND h."etapaDestino" = 'COTACAO')`;
   if (vis.tipo === 'financeiro') return Prisma.sql`AND EXISTS (SELECT 1 FROM historico_etapas h WHERE h."solicitacaoId" = s.id AND h."etapaDestino" = 'APROVACAO_FINANCEIRA')`;
   return Prisma.sql`AND 1=0`; // 'nenhum'
