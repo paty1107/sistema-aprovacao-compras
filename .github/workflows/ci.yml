@@ -7,32 +7,8 @@ on:
     branches: [main]
 
 jobs:
-  lint:
-    name: Lint
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm run lint -w api
-
-  typecheck:
-    name: Typecheck
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm run typecheck -w api
-
-  test:
-    name: Testes
+  verificar:
+    name: Verificar (lint, typecheck e testes)
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -55,7 +31,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm test -w api
+      # Mesmo script que o desenvolvedor roda localmente antes de cada commit.
+      - run: npm run verificar
         env:
           DATABASE_URL: postgresql://flowdesk:flowdesk@localhost:5432/flowdesk_test?schema=public
           JWT_SECRET: ci-secret-para-testes-minimo-16-chars
