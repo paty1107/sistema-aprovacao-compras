@@ -43,6 +43,7 @@ export const filtrosQuerySchema = z.object({
   criadoAte: z.coerce.date().optional(),
   atrasadas: z.enum(['true', 'false']).optional().transform((v) => v === 'true'),
   busca: z.string().max(200).optional(),
+  aguardandoMinhaAcao: z.enum(['true', 'false']).optional().transform((v) => v === 'true'),
 });
 
 const listarQuerySchema = filtrosQuerySchema.extend({
@@ -73,7 +74,7 @@ export function criarSolicitacaoController(service: SolicitacaoService) {
         }
         const {
           etapa, departamentoId, solicitanteId,
-          criadoDe, criadoAte, atrasadas, busca,
+          criadoDe, criadoAte, atrasadas, busca, aguardandoMinhaAcao,
           page, pageSize, ordenarPor, ordem,
         } = parsed.data;
 
@@ -81,6 +82,7 @@ export function criarSolicitacaoController(service: SolicitacaoService) {
           etapa, departamentoId, solicitanteId,
           criadoDe, criadoAte,
           atrasadas: atrasadas ?? false,
+          aguardandoMinhaAcao: aguardandoMinhaAcao ?? false,
           busca, page, pageSize, ordenarPor, ordem,
         };
 

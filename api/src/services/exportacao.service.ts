@@ -2,7 +2,7 @@ import PDFDocument from 'pdfkit';
 import ExcelJS from 'exceljs';
 import type { Etapa } from '../generated/prisma/enums.js';
 import { AppError } from '../errors/app-error.js';
-import { calcularWhereVisibilidade } from '../helpers/visibilidade.js';
+import { calcularWhereDaConsulta, calcularWhereVisibilidade } from '../helpers/visibilidade.js';
 import type { FiltrosExport, SolicitacaoRepository } from '../repositories/solicitacao.repository.js';
 import type { UsuarioRepository } from '../repositories/usuario.repository.js';
 import type { UsuarioReq } from './solicitacao.service.js';
@@ -373,7 +373,7 @@ export function criarExportacaoService(
     },
 
     async exportarExcel(filtros, usuario) {
-      const whereVisibilidade = await calcularWhereVisibilidade(usuario, usuarioRepo);
+      const whereVisibilidade = await calcularWhereDaConsulta(usuario, usuarioRepo, filtros.aguardandoMinhaAcao);
       const rows = await solicitacaoRepo.listarParaExport(filtros, whereVisibilidade, limiteExcel + 1);
       if (rows.length > limiteExcel) {
         throw new AppError(422, `A consulta retorna mais de ${limiteExcel} registros. Refine os filtros para exportar.`);

@@ -1,7 +1,7 @@
 import type { Perfil } from '../generated/prisma/enums.js';
 import { AppError } from '../errors/app-error.js';
 import { logger } from '../lib/logger.js';
-import { calcularWhereVisibilidade } from '../helpers/visibilidade.js';
+import { calcularWhereDaConsulta, calcularWhereVisibilidade } from '../helpers/visibilidade.js';
 import type { CriarSolicitacaoInput, FiltrosListagem, PaginaListagem, SolicitacaoRepository } from '../repositories/solicitacao.repository.js';
 import type { UsuarioRepository } from '../repositories/usuario.repository.js';
 import { type AcaoTransicao, type EntradaTransicao, resolverTransicao } from './maquina-estados.js';
@@ -67,7 +67,7 @@ export function criarSolicitacaoService(
     },
 
     async listar(filtros, usuario) {
-      const _whereVisibilidade = await calcularWhereVisibilidade(usuario, usuarioRepo);
+      const _whereVisibilidade = await calcularWhereDaConsulta(usuario, usuarioRepo, filtros.aguardandoMinhaAcao);
       return solicitacaoRepo.listar({ ...filtros, _whereVisibilidade });
     },
 

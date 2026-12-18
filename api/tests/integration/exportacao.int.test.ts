@@ -174,7 +174,9 @@ describe('GET /api/solicitacoes/:id/pdf', () => {
     expect((await get(`/api/solicitacoes/${id}/pdf`, tokens.eve)).status).toBe(404);
     expect((await get(`/api/solicitacoes/${id}/pdf`, tokens.carol)).status).toBe(404); // COMPRAS não vê rascunho
     expect((await get(`/api/solicitacoes/${id}/pdf`, tokens.admin)).status).toBe(200);
-    expect((await get(`/api/solicitacoes/${id}/pdf`, tokens.bob)).status).toBe(200); // gestor do depto
+    expect((await get(`/api/solicitacoes/${id}/pdf`, tokens.bob)).status).toBe(404); // gestor não vê rascunho nunca enviado
+    await transicionar(id, tokens.alice, 'SUBMETER');
+    expect((await get(`/api/solicitacoes/${id}/pdf`, tokens.bob)).status).toBe(200); // depois de enviada, o gestor do depto vê
   });
 
   it('404 para id inexistente ou malformado', async () => {
@@ -309,7 +311,9 @@ describe('GET /api/solicitacoes/exportar.xlsx', () => {
   });
 
   it('respeita a visibilidade por perfil', async () => {
-    await criar(tokens.alice, 'Da Alice');
+    await criar(tokens.alice, 'Rascunho da Alice');
+    const enviada = await criar(tokens.alice, 'Da Alice');
+    await transicionar(enviada, tokens.alice, 'SUBMETER');
     await criar(tokens.eve, 'Da Eve');
     const titulos = async (token: string) => {
       const res = await get('/api/solicitacoes/exportar.xlsx', token);
@@ -319,14 +323,30 @@ describe('GET /api/solicitacoes/exportar.xlsx', () => {
       ws.eachRow((r, n) => { if (n > 1) t.push(String(r.getCell(2).value)); });
       return t;
     };
-    expect(await titulos(tokens.alice)).toEqual(['Da Alice']);
+    expect((await titulos(tokens.alice)).sort()).toEqual(['Da Alice', 'Rascunho da Alice']);
     expect(await titulos(tokens.eve)).toEqual(['Da Eve']);
-    expect(await titulos(tokens.bob)).toEqual(['Da Alice']);      // gestor: só o depto
+    expect(await titulos(tokens.bob)).toEqual(['Da Alice']);      // gestor: só o depto e só o que já foi enviado
     // COMPRAS não vê rascunhos; ADMIN vê tudo (o banco é compartilhado com outras suítes, então usamos contains)
     const compras = await titulos(tokens.carol);
     expect(compras).not.toContain('Da Alice');
     expect(compras).not.toContain('Da Eve');
-    expect(await titulos(tokens.admin)).toEqual(expect.arrayContaining(['Da Alice', 'Da Eve']));
+    expect(await titulos(tokens.admin)).toEqual(expect.arrayContaining(['Da Alice', 'Rascunho da Alice', 'Da Eve']));
+  });
+
+  it('"aguardando minha ação" restringe a exportação ao recorte do perfil', async () => {
+    await criar(tokens.alice, 'Rascunho da Alice');
+    const noGestor = await criar(tokens.alice, 'No gestor');
+    await transicionar(noGestor, tokens.alice, 'SUBMETER');
+    const titulos = async (token: string) => {
+      const res = await get('/api/solicitacoes/exportar.xlsx?aguardandoMinhaAcao=true', token);
+      expect(res.status).toBe(200);
+      const ws = await lerXlsx(res.body as Buffer);
+      const t: string[] = [];
+      ws.eachRow((r, n) => { if (n > 1) t.push(String(r.getCell(2).value)); });
+      return t;
+    };
+    expect(await titulos(tokens.alice)).toEqual(['Rascunho da Alice']);
+    expect(await titulos(tokens.bob)).toEqual(['No gestor']);
   });
 
   it('não confunde /exportar.xlsx com /:id', async () => {
