@@ -1,0 +1,145 @@
+import { act, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ATRASO_BUSCA_MS, FiltrosSolicitacoes } from '@/components/filtros-solicitacoes';
+import { ESTADO_PADRAO, type EstadoLista } from '@/lib/filtros-lista';
+
+const push = vi.fn();
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push }),
+  usePathname: () => '/solicitacoes',
+}));
+
+const DEPTOS = [
+  { id: '3f2b8c1e-5d4a-4b6f-9a7e-1c2d3e4f5a6b', nome: 'Tecnologia' },
+  { id: '4a3b9d2f-6e5b-4c7a-8b8f-2d3e4f5a6b7c', nome: 'Financeiro' },
+];
+
+function renderizar(estado: Partial<EstadoLista> = {}) {
+  return render(<FiltrosSolicitacoes estado={{ ...ESTADO_PADRAO, ...estado }} departamentos={DEPTOS} />);
+}
+const ultimaUrl = () => push.mock.calls.at(-1)?.[0] as string;
+const queryDaUltimaUrl = () => new URLSearchParams(ultimaUrl().split('?')[1] ?? '');
+
+beforeEach(() => {
+  push.mockClear();
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('FiltrosSolicitacoes — refletem na URL', () => {
+  it('todos os campos têm label', () => {
+    renderizar();
+    for (const nome of ['Buscar', 'Departamento', 'Criada de', 'até', 'Somente atrasadas']) expect(screen.getByLabelText(nome)).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Cotação' })).toBeInTheDocument();
+  });
+
+  it('etapa (várias): cada marcação acrescenta à URL', async () => {
+    const { rerender } = renderizar();
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Cotação' }));
+    expect(queryDaUltimaUrl().getAll('etapa')).toEqual(['COTACAO']);
+
+    rerender(<FiltrosSolicitacoes estado={{ ...ESTADO_PADRAO, etapa: ['COTACAO'] }} departamentos={DEPTOS} />);
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Concluída' }));
+    expect(queryDaUltimaUrl().getAll('etapa')).toEqual(['COTACAO', 'CONCLUIDA']);
+  });
+
+  it('desmarcar uma etapa a remove da URL', async () => {
+    renderizar({ etapa: ['COTACAO', 'CONCLUIDA'] });
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Cotação' }));
+    expect(queryDaUltimaUrl().getAll('etapa')).toEqual(['CONCLUIDA']);
+  });
+
+  it('departamento', async () => {
+    renderizar();
+    await userEvent.selectOptions(screen.getByLabelText('Departamento'), 'Financeiro');
+    expect(queryDaUltimaUrl().get('departamento')).toBe(DEPTOS[1]!.id);
+  });
+
+  it('período', async () => {
+    renderizar();
+    await userEvent.type(screen.getByLabelText('Criada de'), '2026-02-01');
+    expect(queryDaUltimaUrl().get('de')).toBe('2026-02-01');
+  });
+
+  it('só atrasadas', async () => {
+    renderizar();
+    await userEvent.click(screen.getByLabelText('Somente atrasadas'));
+    expect(queryDaUltimaUrl().get('atrasadas')).toBe('1');
+  });
+
+  it('mudar um filtro volta para a página 1', async () => {
+    renderizar({ pagina: 4 });
+    await userEvent.click(screen.getByLabelText('Somente atrasadas'));
+    expect(queryDaUltimaUrl().has('pagina')).toBe(false);
+  });
+
+  it('os outros filtros e a ordenação são preservados', async () => {
+    renderizar({ busca: 'mesa', ordenarPor: 'numero', ordem: 'asc' });
+    await userEvent.click(screen.getByLabelText('Somente atrasadas'));
+    const q = queryDaUltimaUrl();
+    expect(q.get('busca')).toBe('mesa');
+    expect(q.get('ordenarPor')).toBe('numero');
+    expect(q.get('ordem')).toBe('asc');
+  });
+});
+
+describe('FiltrosSolicitacoes — busca com espera (debounce)', () => {
+  it('não navega a cada tecla: só depois de ~300 ms sem digitar', () => {
+    vi.useFakeTimers();
+    renderizar();
+    const campo = screen.getByLabelText('Buscar');
+
+    for (const texto of ['m', 'me', 'mes', 'mesa']) {
+      act(() => {
+        campo.focus();
+        // simula a digitação mudando o valor do campo controlado
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(campo, texto);
+        campo.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      act(() => void vi.advanceTimersByTime(ATRASO_BUSCA_MS - 100));
+    }
+    expect(push).not.toHaveBeenCalled();
+
+    act(() => void vi.advanceTimersByTime(ATRASO_BUSCA_MS));
+    expect(push).toHaveBeenCalledTimes(1);
+    expect(queryDaUltimaUrl().get('busca')).toBe('mesa');
+  });
+
+  it('o atraso é de 300 ms', () => {
+    expect(ATRASO_BUSCA_MS).toBe(300);
+  });
+
+  it('apagar o texto remove "busca" da URL', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    renderizar({ busca: 'mesa' });
+    const campo = screen.getByLabelText('Buscar');
+    await userEvent.clear(campo);
+    await act(async () => void vi.advanceTimersByTime(ATRASO_BUSCA_MS + 50));
+    expect(queryDaUltimaUrl().has('busca')).toBe(false);
+  });
+
+  it('o campo acompanha a URL quando ela muda por fora (botão voltar)', () => {
+    const { rerender } = renderizar({ busca: 'mesa' });
+    expect(screen.getByLabelText('Buscar')).toHaveValue('mesa');
+    rerender(<FiltrosSolicitacoes estado={{ ...ESTADO_PADRAO, busca: undefined }} departamentos={DEPTOS} />);
+    expect(screen.getByLabelText('Buscar')).toHaveValue('');
+    expect(push).not.toHaveBeenCalled(); // não gera navegação em loop
+  });
+});
+
+describe('FiltrosSolicitacoes — Limpar filtros', () => {
+  it('fica desabilitado sem filtros', () => {
+    renderizar();
+    expect(screen.getByRole('button', { name: 'Limpar filtros' })).toBeDisabled();
+  });
+
+  it('remove todos os filtros da URL, mas mantém a ordenação', async () => {
+    renderizar({ etapa: ['COTACAO'], atrasadas: true, busca: 'mesa', departamentoId: DEPTOS[0]!.id, ordenarPor: 'numero', ordem: 'asc' });
+    await userEvent.click(screen.getByRole('button', { name: 'Limpar filtros' }));
+    const q = queryDaUltimaUrl();
+    expect([...q.keys()].sort()).toEqual(['ordem', 'ordenarPor']);
+    expect(screen.getByLabelText('Buscar')).toHaveValue('');
+  });
+});

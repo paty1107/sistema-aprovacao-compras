@@ -81,8 +81,29 @@ export function criarClienteApi({ baseUrl, token, fetchImpl = fetch, timeoutMs =
     return (await resposta.json()) as T;
   }
 
+  /** Para respostas que não são JSON (arquivos): devolve a Response crua, com os mesmos tratamentos de erro. */
+  async function baixar(caminho: string): Promise<Response> {
+    let resposta: Response;
+    try {
+      resposta = await fetchImpl(`${baseUrl.replace(/\/$/, '')}${caminho}`, {
+        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        cache: 'no-store',
+        signal: AbortSignal.timeout(timeoutMs * 3),
+      });
+    } catch (causa) {
+      throw new ErroDeRedeError(causa);
+    }
+    if (resposta.status === 401) throw new SessaoExpiradaError();
+    if (!resposta.ok) {
+      const corpo = (await resposta.json().catch(() => null)) as CorpoErroApi | null;
+      throw new ApiError(resposta.status, corpo?.erro?.mensagem ?? `Erro ${resposta.status} ao chamar a API`, corpo?.erro?.codigo);
+    }
+    return resposta;
+  }
+
   return {
     requisicao,
+    baixar,
     auth: {
       login: (dados: { email: string; senha: string }) =>
         requisicao<RespostaLogin>('/api/auth/login', { method: 'POST', body: dados, tratar401ComoSessaoExpirada: false }),

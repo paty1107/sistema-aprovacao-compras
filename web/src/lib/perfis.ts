@@ -27,12 +27,19 @@ export const ITENS_MENU: readonly ItemMenu[] = [
   { href: '/painel', rotulo: 'Painel', icone: 'painel', perfis: ['GESTOR', 'FINANCEIRO', 'ADMIN'] },
 ];
 
+/** Rotas com restrição própria (mais específicas que o item de menu que as contém). */
+const RESTRICOES_ROTA: readonly { href: string; perfis: readonly Perfil[] }[] = [
+  { href: '/solicitacoes/nova', perfis: ['SOLICITANTE'] },
+];
+
 export function itensDoMenu(perfil: Perfil): ItemMenu[] {
   return ITENS_MENU.filter((item) => item.perfis.includes(perfil));
 }
 
 /** Rotas fora do menu não têm restrição por perfil (a API continua sendo a autoridade). */
 export function rotaPermitida(pathname: string, perfil: Perfil): boolean {
+  const restricao = RESTRICOES_ROTA.find((r) => pathname === r.href || pathname.startsWith(`${r.href}/`));
+  if (restricao && !restricao.perfis.includes(perfil)) return false;
   const item = ITENS_MENU.find((i) => pathname === i.href || pathname.startsWith(`${i.href}/`));
   return item ? item.perfis.includes(perfil) : true;
 }
