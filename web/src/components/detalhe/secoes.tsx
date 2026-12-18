@@ -55,44 +55,85 @@ export function Itens({ sol }: { sol: SolicitacaoDetalhe }) {
   const total = linhas.reduce((acc, l) => acc + l.subtotal, 0);
   return (
     <Secao id="sec-itens" titulo="Itens">
-      <Table>
-        <TableCaption className="sr-only">Itens da solicitação, com subtotal por item e total estimado</TableCaption>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Descrição</TableHead>
-            <TableHead className="text-right">Qtd.</TableHead>
-            <TableHead className="text-right">Valor unit.</TableHead>
-            <TableHead className="text-right">Subtotal</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
+      {/* Celular: cada item é um bloco (descrição em cima; quantidade, valor e subtotal embaixo). */}
+      <div className="sm:hidden">
+        <ul aria-label="Itens da solicitação" className="space-y-3">
           {linhas.map((l) => (
-            <TableRow key={l.id}>
-              <TableCell className="max-w-56 break-words whitespace-normal">{l.descricao}</TableCell>
-              <TableCell className="text-right tabular-nums">{l.quantidade}</TableCell>
-              <TableCell className="text-right tabular-nums">{formatarMoeda(l.unitario)}</TableCell>
-              <TableCell className="text-right font-medium tabular-nums">{formatarMoeda(l.subtotal)}</TableCell>
-            </TableRow>
+            <li key={l.id} className="rounded-md border p-3">
+              <p className="font-medium break-words">{l.descricao}</p>
+              <dl className="mt-2 grid grid-cols-3 gap-2 text-sm">
+                <div>
+                  <dt className="text-xs text-muted-foreground">Qtd.</dt>
+                  <dd className="tabular-nums">{l.quantidade}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-muted-foreground">Valor unit.</dt>
+                  <dd className="tabular-nums">{formatarMoeda(l.unitario)}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-muted-foreground">Subtotal</dt>
+                  <dd className="font-medium tabular-nums">{formatarMoeda(l.subtotal)}</dd>
+                </div>
+              </dl>
+            </li>
           ))}
-        </TableBody>
-        <TableFooter>
-          <TableRow>
-            <TableCell colSpan={3} className="text-right font-medium">
-              Total estimado
-            </TableCell>
-            <TableCell className="text-right font-semibold tabular-nums">{formatarMoeda(total)}</TableCell>
-          </TableRow>
-        </TableFooter>
-      </Table>
+        </ul>
+        <p className="mt-3 flex items-center justify-between rounded-md bg-muted px-3 py-2 text-sm font-semibold">
+          <span>Total estimado</span>
+          <span className="tabular-nums">{formatarMoeda(total)}</span>
+        </p>
+      </div>
+
+      {/* Telas maiores: tabela */}
+      <div className="hidden sm:block">
+        <Table>
+          <TableCaption className="sr-only">Itens da solicitação, com subtotal por item e total estimado</TableCaption>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Descrição</TableHead>
+              <TableHead className="text-right">Qtd.</TableHead>
+              <TableHead className="text-right">Valor unit.</TableHead>
+              <TableHead className="text-right">Subtotal</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {linhas.map((l) => (
+              <TableRow key={l.id}>
+                <TableCell className="max-w-56 break-words whitespace-normal">{l.descricao}</TableCell>
+                <TableCell className="text-right tabular-nums">{l.quantidade}</TableCell>
+                <TableCell className="text-right tabular-nums">{formatarMoeda(l.unitario)}</TableCell>
+                <TableCell className="text-right font-medium tabular-nums">{formatarMoeda(l.subtotal)}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+          <TableFooter>
+            <TableRow>
+              <TableCell colSpan={3} className="text-right font-medium">
+                Total estimado
+              </TableCell>
+              <TableCell className="text-right font-semibold tabular-nums">{formatarMoeda(total)}</TableCell>
+            </TableRow>
+          </TableFooter>
+        </Table>
+      </div>
     </Secao>
   );
+}
+
+/** Texto para "sem cotações", conforme o ponto do fluxo em que a solicitação está. */
+export function textoSemCotacoes(sol: Pick<SolicitacaoDetalhe, 'etapaAtual' | 'historico'>): string {
+  if (sol.historico.some((h) => h.etapaDestino === 'COTACAO')) return 'Nenhuma cotação registrada.';
+  if (sol.etapaAtual === 'RASCUNHO' || sol.etapaAtual === 'APROVACAO_GESTOR') {
+    return 'As cotações são registradas por Compras após a aprovação do gestor.';
+  }
+  return 'Esta solicitação foi encerrada antes da etapa de cotação.';
 }
 
 export function Cotacoes({ sol }: { sol: SolicitacaoDetalhe }) {
   return (
     <Secao id="sec-cotacoes" titulo="Cotações">
       {sol.cotacoes.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Nenhuma cotação registrada.</p>
+        <p className="text-sm text-muted-foreground">{textoSemCotacoes(sol)}</p>
       ) : (
         <ul className="space-y-3">
           {sol.cotacoes.map((c) => (

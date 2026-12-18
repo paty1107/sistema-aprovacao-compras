@@ -7,7 +7,7 @@ import { buttonVariants } from '@/components/ui/button';
 import type { SolicitacaoDetalhe } from '@/lib/api/tipos';
 import { cn } from '@/lib/utils';
 
-export function CabecalhoDetalhe({ sol, agora }: { sol: SolicitacaoDetalhe; agora: Date }) {
+export function CabecalhoDetalhe({ sol, agora, aoAtualizar }: { sol: SolicitacaoDetalhe; agora: Date; aoAtualizar?: (detalhe: SolicitacaoDetalhe) => void }) {
   return (
     <header className="space-y-4">
       <Link href="/solicitacoes" className="inline-flex min-h-10 items-center gap-1 text-sm font-medium text-destaque hover:underline">
@@ -36,7 +36,7 @@ export function CabecalhoDetalhe({ sol, agora }: { sol: SolicitacaoDetalhe; agor
             <FileDown aria-hidden="true" />
             Baixar PDF
           </a>
-          <PainelAcoes solicitacaoId={sol.id} acoesPermitidas={sol.acoesPermitidas} destinoDasAcoes={sol.destinoDasAcoes} />
+          <PainelAcoes solicitacaoId={sol.id} acoesPermitidas={sol.acoesPermitidas} destinoDasAcoes={sol.destinoDasAcoes} aoAtualizar={aoAtualizar} />
         </div>
       </div>
 

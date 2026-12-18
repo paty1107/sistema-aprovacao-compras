@@ -1,6 +1,7 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { TEMPO_AVISO_SUCESSO_MS } from '@/components/aviso-flutuante';
 import { PainelAcoes } from '@/components/painel-acoes';
 import type { AcaoPermitida, AcaoTransicao } from '@/lib/api/tipos';
 import type { Etapa } from '@/lib/etapas';
@@ -286,8 +287,75 @@ describe('erros ao executar a ação', () => {
     fetchMock.mockReturnValue(resposta(200, {}));
     renderizar(['APROVAR_GESTOR']);
     await userEvent.click(screen.getByRole('button', { name: 'Aprovar' }));
-    await screen.findByRole('status');
+    await screen.findByText(configDaAcao('APROVAR_GESTOR').sucesso);
     await userEvent.click(screen.getByRole('button', { name: 'Fechar aviso' }));
-    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.queryByText(configDaAcao('APROVAR_GESTOR').sucesso)).not.toBeInTheDocument();
+  });
+});
+
+describe('aviso flutuante (toast): não desloca o layout e é anunciado por leitor de tela', () => {
+  it('sucesso: fica numa região aria-live=polite de posição FIXA, fora do fluxo da barra de botões', async () => {
+    fetchMock.mockReturnValue(resposta(200, {}));
+    renderizar(['APROVAR_GESTOR']);
+    await userEvent.click(screen.getByRole('button', { name: 'Aprovar' }));
+    const texto = await screen.findByText(configDaAcao('APROVAR_GESTOR').sucesso);
+    const regiao = texto.closest('[aria-live]')!;
+    expect(regiao).toHaveAttribute('aria-live', 'polite');
+    expect(regiao).toHaveAttribute('role', 'status');
+    expect(regiao.parentElement).toHaveClass('fixed');
+    // não está dentro do grupo de botões (não empurra nada)
+    expect(texto.closest('[role="group"]')).toBeNull();
+  });
+
+  it('erro: região assertiva (alert) e também fixa', async () => {
+    fetchMock.mockReturnValue(resposta(409, { mensagem: 'x', codigo: 'TRANSICAO_INVALIDA' }));
+    renderizar(['APROVAR_GESTOR']);
+    await userEvent.click(screen.getByRole('button', { name: 'Aprovar' }));
+    const texto = await screen.findByText(/alterada por outra pessoa/i);
+    expect(texto.closest('[aria-live]')).toHaveAttribute('aria-live', 'assertive');
+    expect(texto.closest('.fixed')).not.toBeNull();
+  });
+
+  it('as regiões ao vivo já existem antes do aviso (é isso que faz o leitor de tela anunciar)', () => {
+    renderizar(['APROVAR_GESTOR']);
+    expect(document.querySelector('[role="status"][aria-live="polite"]')).toBeInTheDocument();
+    expect(document.querySelector('[role="alert"][aria-live="assertive"]')).toBeInTheDocument();
+  });
+
+  it('o aviso de sucesso some sozinho', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      fetchMock.mockReturnValue(resposta(200, {}));
+      renderizar(['APROVAR_GESTOR']);
+      await userEvent.click(screen.getByRole('button', { name: 'Aprovar' }));
+      await screen.findByText(configDaAcao('APROVAR_GESTOR').sucesso);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(TEMPO_AVISO_SUCESSO_MS + 100);
+      });
+      expect(screen.queryByText(configDaAcao('APROVAR_GESTOR').sucesso)).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('atualização depois da ação: usa a resposta da própria transição', () => {
+  it('entrega o detalhe devolvido pela API a quem o pediu (não depende do router.refresh)', async () => {
+    const novo = { id: 'sol-1', etapaAtual: 'COTACAO', acoesPermitidas: [], historico: [{ id: 'h9' }] };
+    fetchMock.mockReturnValue(resposta(200, novo));
+    const aoAtualizar = vi.fn();
+    render(<PainelAcoes solicitacaoId="sol-1" acoesPermitidas={['APROVAR_GESTOR']} destinoDasAcoes={{}} aoAtualizar={aoAtualizar} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Aprovar' }));
+    await waitFor(() => expect(aoAtualizar).toHaveBeenCalledWith(novo));
+    expect(refresh).toHaveBeenCalled(); // reconciliação em segundo plano
+  });
+
+  it('resposta que não parece um detalhe é ignorada (a reconciliação do servidor cuida)', async () => {
+    fetchMock.mockReturnValue(resposta(200, { etapaAtual: 'COTACAO' }));
+    const aoAtualizar = vi.fn();
+    render(<PainelAcoes solicitacaoId="sol-1" acoesPermitidas={['APROVAR_GESTOR']} destinoDasAcoes={{}} aoAtualizar={aoAtualizar} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Aprovar' }));
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+    expect(aoAtualizar).not.toHaveBeenCalled();
   });
 });

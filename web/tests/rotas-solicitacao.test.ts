@@ -28,12 +28,13 @@ const post = (corpo: unknown, cabecalhos: Record<string, string> = {}, cookie: s
   });
 
 describe('POST /api/solicitacoes/[id]/transicao', () => {
-  it('repassa a ação à API com o token do cookie e devolve só a nova etapa', async () => {
-    fetchMock.mockReturnValue(json(200, { etapaAtual: 'COTACAO', segredo: 'não deve vazar' }));
+  it('repassa a ação à API com o token do cookie e devolve o detalhe atualizado', async () => {
+    fetchMock.mockReturnValue(json(200, { etapaAtual: 'COTACAO', acoesPermitidas: [], historico: [] }));
     const res = await transicao(post({ acao: 'APROVAR_GESTOR' }), contexto());
 
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ etapaAtual: 'COTACAO' });
+    expect(await res.json()).toEqual({ etapaAtual: 'COTACAO', acoesPermitidas: [], historico: [] });
+    expect(res.headers.get('cache-control')).toBe('no-store');
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toMatch(new RegExp(`/api/solicitacoes/${ID}/transicao$`));
     expect(init.method).toBe('PATCH');

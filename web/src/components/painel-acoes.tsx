@@ -1,9 +1,10 @@
 'use client';
 
-import { CircleAlert, CircleCheck, Loader2, Pencil, X } from 'lucide-react';
+import { Loader2, Pencil } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useId, useRef, useState } from 'react';
+import { useCallback, useId, useRef, useState } from 'react';
+import { AvisoFlutuante, type Aviso } from '@/components/aviso-flutuante';
 import {
   AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
@@ -12,7 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { configDaAcao, ORDEM_EXIBICAO } from '@/lib/acoes';
-import type { AcaoPermitida, AcaoTransicao } from '@/lib/api/tipos';
+import type { AcaoPermitida, AcaoTransicao, SolicitacaoDetalhe } from '@/lib/api/tipos';
 import type { Etapa } from '@/lib/etapas';
 import { cn } from '@/lib/utils';
 
@@ -21,16 +22,19 @@ interface Props {
   /** Lista que o BACK-END autorizou para este usuário. O componente não decide permissão nenhuma. */
   acoesPermitidas: AcaoPermitida[];
   destinoDasAcoes: Partial<Record<AcaoTransicao, Etapa>>;
+  /** Recebe o detalhe atualizado devolvido pela própria transição (a tela se atualiza sem esperar nova busca). */
+  aoAtualizar?: (detalhe: SolicitacaoDetalhe) => void;
 }
 
-interface Aviso {
-  tipo: 'sucesso' | 'erro';
-  texto: string;
+/** A resposta da transição é o detalhe já atualizado; confere o essencial antes de confiar nela. */
+function pareceDetalhe(valor: unknown): valor is SolicitacaoDetalhe {
+  const v = valor as Partial<SolicitacaoDetalhe> | null;
+  return !!v && typeof v.id === 'string' && typeof v.etapaAtual === 'string' && Array.isArray(v.acoesPermitidas) && Array.isArray(v.historico);
 }
 
 const TEXTO_MAXIMO = 1000;
 
-export function PainelAcoes({ solicitacaoId, acoesPermitidas, destinoDasAcoes }: Props) {
+export function PainelAcoes({ solicitacaoId, acoesPermitidas, destinoDasAcoes, aoAtualizar }: Props) {
   const router = useRouter();
   const idCampo = useId();
   const [acaoAberta, setAcaoAberta] = useState<AcaoTransicao | null>(null);
@@ -42,6 +46,7 @@ export function PainelAcoes({ solicitacaoId, acoesPermitidas, destinoDasAcoes }:
   // Trava síncrona: `enviando` (estado) só muda no próximo render, então dois cliques seguidos
   // poderiam passar. A ref muda na hora e bloqueia o segundo clique.
   const travado = useRef(false);
+  const fecharAviso = useCallback(() => setAviso(null), []);
 
   const transicoes = ORDEM_EXIBICAO.filter((a) => acoesPermitidas.includes(a));
   const podeEditar = acoesPermitidas.includes('EDITAR');
@@ -82,7 +87,11 @@ export function PainelAcoes({ solicitacaoId, acoesPermitidas, destinoDasAcoes }:
       if (resposta.ok) {
         fecharDialogo();
         setAviso({ tipo: 'sucesso', texto: config.sucesso });
-        router.refresh(); // o servidor busca de novo os dados e as ações permitidas da nova etapa
+        // 1) Atualiza a tela na hora com o que a PRÓPRIA transição devolveu (não depende de nova ida ao servidor).
+        const detalhe: unknown = await resposta.json().catch(() => null);
+        if (pareceDetalhe(detalhe)) aoAtualizar?.(detalhe);
+        // 2) Em segundo plano, reconcilia com o servidor (se esta chamada demorar, a tela já está certa).
+        router.refresh();
         return;
       }
 
@@ -129,21 +138,7 @@ export function PainelAcoes({ solicitacaoId, acoesPermitidas, destinoDasAcoes }:
 
   return (
     <div>
-      {aviso && (
-        <div
-          role={aviso.tipo === 'erro' ? 'alert' : 'status'}
-          className={cn(
-            'fixed inset-x-3 bottom-24 z-40 flex items-start gap-2 rounded-md border p-3 text-sm shadow-lg lg:static lg:mb-3 lg:shadow-none',
-            aviso.tipo === 'sucesso' ? 'border-green-300 bg-green-50 text-green-950' : 'border-red-300 bg-red-50 text-red-950',
-          )}
-        >
-          {aviso.tipo === 'sucesso' ? <CircleCheck className="mt-0.5 size-4 shrink-0" aria-hidden="true" /> : <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />}
-          <p className="flex-1">{aviso.texto}</p>
-          <button type="button" onClick={() => setAviso(null)} className="-m-1 rounded p-1 hover:bg-black/10" aria-label="Fechar aviso">
-            <X className="size-4" aria-hidden="true" />
-          </button>
-        </div>
-      )}
+      <AvisoFlutuante aviso={aviso} aoFechar={fecharAviso} />
 
       {temBarra && (
         // No celular a barra fica fixa no rodapé; de lg para cima ela volta ao fluxo da página.

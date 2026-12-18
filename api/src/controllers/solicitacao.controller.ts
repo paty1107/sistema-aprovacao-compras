@@ -1,12 +1,9 @@
 import type { NextFunction, Request, Response } from 'express';
 import { z } from 'zod';
 import type { FiltrosListagem } from '../repositories/solicitacao.repository.js';
+import { ETAPAS } from '../contrato/etapas.js';
 import type { SolicitacaoService } from '../services/solicitacao.service.js';
 
-const ETAPAS = [
-  'RASCUNHO', 'APROVACAO_GESTOR', 'COTACAO', 'APROVACAO_FINANCEIRA',
-  'CONCLUIDA', 'REPROVADA', 'CANCELADA',
-] as const;
 
 const etapaEnum = z.enum(ETAPAS);
 

@@ -1,3 +1,4 @@
+import { ETAPAS_FINAIS, ROTULO_ETAPA } from '../contrato/etapas.js';
 import PDFDocument from 'pdfkit';
 import ExcelJS from 'exceljs';
 import type { Etapa } from '../generated/prisma/enums.js';
@@ -9,7 +10,6 @@ import type { UsuarioReq } from './solicitacao.service.js';
 import type { SolicitacaoResumoExport } from '../repositories/solicitacao.repository.js';
 
 export const LIMITE_EXCEL = 10_000;
-const ETAPAS_FINAIS: Etapa[] = ['CONCLUIDA', 'REPROVADA', 'CANCELADA'];
 
 export interface ExportacaoService {
   gerarPdf(id: string, usuario: UsuarioReq): Promise<{ buffer: Buffer; filename: string }>;
@@ -113,16 +113,7 @@ export function sanitizarTexto(valor: string): string {
 }
 
 function labelEtapa(etapa: Etapa): string {
-  const mapa: Record<Etapa, string> = {
-    RASCUNHO: 'Rascunho',
-    APROVACAO_GESTOR: 'Aprovação do Gestor',
-    COTACAO: 'Cotação',
-    APROVACAO_FINANCEIRA: 'Aprovação Financeira',
-    CONCLUIDA: 'Concluída',
-    REPROVADA: 'Reprovada',
-    CANCELADA: 'Cancelada',
-  };
-  return mapa[etapa] ?? etapa;
+  return ROTULO_ETAPA[etapa] ?? etapa; // rótulos vêm do contrato compartilhado com o front
 }
 
 /** Mesma regra da listagem (prazoEtapaAtual < agora); etapas finais nunca contam. */
