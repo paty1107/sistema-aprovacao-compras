@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useDebounce } from '@/hooks/use-debounce';
 import { ETAPAS, ROTULO_ETAPA, type Etapa } from '@/lib/etapas';
-import type { Perfil } from '@/lib/perfis';
+import { perfilVeVariosDepartamentos, type Perfil } from '@/lib/perfis';
 import { paraQuery, temFiltrosAtivos, type EstadoLista } from '@/lib/filtros-lista';
 
 export const ATRASO_BUSCA_MS = 300;
@@ -26,8 +26,7 @@ const campoBase = 'h-11 w-full rounded-md border border-input bg-card px-3 text-
  * Quem lê a URL e busca os dados é o Server Component da página; aqui só se escreve na URL.
  */
 export function FiltrosSolicitacoes({ estado, perfil, departamentos }: Props) {
-  // O solicitante só enxerga as próprias solicitações: filtrar por departamento não faria sentido.
-  const mostrarDepartamento = perfil !== 'SOLICITANTE';
+  const mostrarDepartamento = perfilVeVariosDepartamentos(perfil);
   const router = useRouter();
   const pathname = usePathname();
   const idBase = useId();

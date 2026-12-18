@@ -16,7 +16,7 @@ const DEPTOS = [
   { id: '4a3b9d2f-6e5b-4c7a-8b8f-2d3e4f5a6b7c', nome: 'Financeiro' },
 ];
 
-function renderizar(estado: Partial<EstadoLista> = {}, perfil: Perfil = 'GESTOR') {
+function renderizar(estado: Partial<EstadoLista> = {}, perfil: Perfil = 'ADMIN') {
   return render(<FiltrosSolicitacoes perfil={perfil} estado={{ ...ESTADO_PADRAO, ...estado }} departamentos={DEPTOS} />);
 }
 const ultimaUrl = () => push.mock.calls.at(-1)?.[0] as string;
@@ -41,7 +41,7 @@ describe('FiltrosSolicitacoes — refletem na URL', () => {
     await userEvent.click(screen.getByRole('checkbox', { name: 'Cotação' }));
     expect(queryDaUltimaUrl().getAll('etapa')).toEqual(['COTACAO']);
 
-    rerender(<FiltrosSolicitacoes perfil="GESTOR" estado={{ ...ESTADO_PADRAO, etapa: ['COTACAO'] }} departamentos={DEPTOS} />);
+    rerender(<FiltrosSolicitacoes perfil="ADMIN" estado={{ ...ESTADO_PADRAO, etapa: ['COTACAO'] }} departamentos={DEPTOS} />);
     await userEvent.click(screen.getByRole('checkbox', { name: 'Concluída' }));
     expect(queryDaUltimaUrl().getAll('etapa')).toEqual(['COTACAO', 'CONCLUIDA']);
   });
@@ -124,20 +124,20 @@ describe('FiltrosSolicitacoes — busca com espera (debounce)', () => {
   it('o campo acompanha a URL quando ela muda por fora (botão voltar)', () => {
     const { rerender } = renderizar({ busca: 'mesa' });
     expect(screen.getByLabelText('Buscar')).toHaveValue('mesa');
-    rerender(<FiltrosSolicitacoes perfil="GESTOR" estado={{ ...ESTADO_PADRAO, busca: undefined }} departamentos={DEPTOS} />);
+    rerender(<FiltrosSolicitacoes perfil="ADMIN" estado={{ ...ESTADO_PADRAO, busca: undefined }} departamentos={DEPTOS} />);
     expect(screen.getByLabelText('Buscar')).toHaveValue('');
     expect(push).not.toHaveBeenCalled(); // não gera navegação em loop
   });
 });
 
 describe('FiltrosSolicitacoes — filtro de departamento por perfil', () => {
-  it('SOLICITANTE não vê o filtro de Departamento', () => {
-    renderizar({}, 'SOLICITANTE');
+  it.each(['SOLICITANTE', 'GESTOR'] as const)('%s não vê o filtro de Departamento', (perfil) => {
+    renderizar({}, perfil);
     expect(screen.queryByLabelText('Departamento')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Buscar')).toBeInTheDocument(); // os demais filtros continuam
   });
 
-  it.each(['GESTOR', 'COMPRAS', 'FINANCEIRO', 'ADMIN'] as const)('%s vê o filtro de Departamento', (perfil) => {
+  it.each(['COMPRAS', 'FINANCEIRO', 'ADMIN'] as const)('%s vê o filtro de Departamento', (perfil) => {
     renderizar({}, perfil);
     expect(screen.getByLabelText('Departamento')).toBeInTheDocument();
   });
