@@ -86,6 +86,31 @@ describe('POST /api/auth/login (route handler)', () => {
     expect(res.status).toBe(401); // passou pela checagem de origem e chegou à API
   });
 
+  describe('em produção (NODE_ENV=production)', () => {
+    beforeEach(() => vi.stubEnv('NODE_ENV', 'production'));
+    afterEach(() => { vi.unstubAllEnvs(); });
+
+    it('Origin http://localhost:3000 é recusado com 403 e a API nem é chamada', async () => {
+      vi.stubEnv('ORIGENS_PERMITIDAS', 'https://app.exemplo.com');
+      const res = await login(pedido({ email: 'bob@flowdesk.local', senha: 'x' }, { origin: 'http://localhost:3000' }));
+      expect(res.status).toBe(403);
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('o logout também recusa localhost e não apaga o cookie', async () => {
+      const res = await logout(new Request('http://localhost:3000/api/auth/logout', { method: 'POST', headers: { host: 'localhost:3000', origin: 'http://localhost:3000' } }));
+      expect(res.status).toBe(403);
+      expect(res.headers.get('set-cookie')).toBeNull();
+    });
+
+    it('a origem listada em ORIGENS_PERMITIDAS é aceita', async () => {
+      vi.stubEnv('ORIGENS_PERMITIDAS', 'https://app.exemplo.com');
+      fetchMock.mockReturnValue(json(401, {}));
+      const res = await login(pedido({ email: 'bob@flowdesk.local', senha: 'x' }, { origin: 'https://app.exemplo.com', host: '10.0.0.5:3000' }));
+      expect(res.status).toBe(401); // passou pela checagem de origem e chegou à API
+    });
+  });
+
   it('Origin do próprio site é aceito (inclusive atrás de proxy, via X-Forwarded-Host)', async () => {
     fetchMock.mockReturnValue(json(401, {}));
     const res = await login(pedido({ email: 'bob@flowdesk.local', senha: 'x' }, { origin: 'https://abc-3000.app.github.dev', 'x-forwarded-host': 'abc-3000.app.github.dev' }));

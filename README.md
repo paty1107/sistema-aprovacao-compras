@@ -40,7 +40,9 @@ Next.js (App Router) + Tailwind CSS + shadcn/ui. O navegador **nunca** fala dire
 - `src/proxy.ts` (o "middleware" do Next 16) protege as rotas: sem cookie → `/login`; token expirado →
   `/login` com o aviso "sua sessão expirou"; perfil sem acesso → `/solicitacoes`. A confirmação definitiva
   é feita pelo layout, que consulta `GET /api/auth/me` na API a cada renderização.
-- Variáveis (`web/.env.example`): `API_URL` (somente servidor) e `NEXT_PUBLIC_MODO_DEMO`.
+- Variáveis (`web/.env.example`): `API_URL` (somente servidor), `NEXT_PUBLIC_MODO_DEMO` e `ORIGENS_PERMITIDAS`.
+  **Em produção** o login só aceita as origens listadas em `ORIGENS_PERMITIDAS` (lista fechada; sem ela, o
+  login pelo navegador é recusado). Em desenvolvimento e no Codespaces nada precisa ser configurado.
   Com `NEXT_PUBLIC_MODO_DEMO=true`, a tela de login mostra o quadro "Usuários de demonstração"
   (um usuário por perfil, com a senha do seed) para quem for testar o sistema.
 
