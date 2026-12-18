@@ -1,7 +1,7 @@
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ATRASO_BUSCA_MS, FiltrosSolicitacoes } from '@/components/filtros-solicitacoes';
+import { ATRASO_BUSCA_MS, contarFiltrosDoPainel, FiltrosSolicitacoes } from '@/components/filtros-solicitacoes';
 import type { Perfil } from '@/lib/perfis';
 import { ESTADO_PADRAO, type EstadoLista } from '@/lib/filtros-lista';
 
@@ -161,5 +161,93 @@ describe('FiltrosSolicitacoes — Limpar filtros', () => {
     const q = queryDaUltimaUrl();
     expect([...q.keys()].sort()).toEqual(['ordem', 'ordenarPor']);
     expect(screen.getByLabelText('Buscar')).toHaveValue('');
+  });
+});
+
+describe('FiltrosSolicitacoes — painel recolhível no celular', () => {
+  const botao = () => screen.getByRole('button', { name: /^Filtros/ });
+  const paineis = (container: HTMLElement) => [...container.querySelectorAll<HTMLElement>('[data-painel-filtros]')];
+
+  it('começa fechado: aria-expanded="false" e o painel fica oculto em telas pequenas', () => {
+    const { container } = renderizar();
+    expect(botao()).toHaveAttribute('aria-expanded', 'false');
+    expect(botao()).toHaveAccessibleName('Filtros'); // nenhum filtro ativo: sem número
+    for (const painel of paineis(container)) expect(painel).toHaveClass('hidden');
+  });
+
+  it('a busca continua visível (fora do painel recolhível)', () => {
+    const { container } = renderizar();
+    const busca = screen.getByLabelText('Buscar');
+    expect(busca.closest('[data-painel-filtros]')).toBeNull();
+    expect(busca.closest('.hidden')).toBeNull();
+    expect(paineis(container).some((p) => p.contains(busca))).toBe(false);
+  });
+
+  it('mostra quantos filtros estão ativos: "Filtros (2)"', () => {
+    renderizar({ etapa: ['COTACAO', 'CONCLUIDA'], atrasadas: true });
+    expect(botao()).toHaveAccessibleName('Filtros (2)');
+  });
+
+  it('abrir muda aria-expanded, mostra o painel e leva o foco ao primeiro controle', async () => {
+    const { container } = renderizar();
+    await userEvent.click(botao());
+    expect(botao()).toHaveAttribute('aria-expanded', 'true');
+    for (const painel of paineis(container)) expect(painel).not.toHaveClass('hidden');
+    expect(screen.getByLabelText('Departamento')).toHaveFocus(); // primeiro controle do painel
+  });
+
+  it('sem filtro de departamento (ex.: gestor) o foco vai para o seletor de etapa', async () => {
+    renderizar({}, 'GESTOR');
+    await userEvent.click(botao());
+    expect(document.activeElement?.tagName).toBe('SUMMARY');
+  });
+
+  it('o botão aponta (aria-controls) para os dois blocos do painel', () => {
+    const { container } = renderizar();
+    const ids = botao().getAttribute('aria-controls')!.split(' ');
+    expect(ids).toHaveLength(2);
+    for (const id of ids) expect(container.querySelector(`#${CSS.escape(id)}`)).toHaveAttribute('data-painel-filtros');
+  });
+
+  it('clicar de novo fecha', async () => {
+    const { container } = renderizar();
+    await userEvent.click(botao());
+    await userEvent.click(botao());
+    expect(botao()).toHaveAttribute('aria-expanded', 'false');
+    for (const painel of paineis(container)) expect(painel).toHaveClass('hidden');
+  });
+
+  it('Esc dentro do painel fecha e devolve o foco ao botão', async () => {
+    renderizar();
+    await userEvent.click(botao());
+    await userEvent.keyboard('{Escape}');
+    expect(botao()).toHaveAttribute('aria-expanded', 'false');
+    expect(botao()).toHaveFocus();
+  });
+
+  it('no desktop nada muda: o botão some (md:hidden) e o painel é sempre exibido (md:contents / md:flex)', () => {
+    const { container } = renderizar();
+    expect(botao().closest('div')).toHaveClass('md:hidden');
+    const [a, b] = paineis(container);
+    expect(a).toHaveClass('md:contents');
+    expect(b).toHaveClass('md:flex');
+  });
+
+  it('"Criada de" e "até" ficam lado a lado (duas colunas) quando couber', () => {
+    renderizar();
+    const grupo = screen.getByLabelText('Criada de').closest('.grid');
+    expect(grupo).toHaveClass('grid-cols-2');
+    expect(grupo).toContainElement(screen.getByLabelText('até'));
+  });
+
+  it('contarFiltrosDoPainel: etapas contam 1, período conta 1, departamento só se o filtro existe, busca e atalho não contam', () => {
+    const base = { ...ESTADO_PADRAO };
+    expect(contarFiltrosDoPainel(base, true)).toBe(0);
+    expect(contarFiltrosDoPainel({ ...base, etapa: ['COTACAO', 'CONCLUIDA'] }, true)).toBe(1);
+    expect(contarFiltrosDoPainel({ ...base, de: '2026-01-01', ate: '2026-02-01' }, true)).toBe(1);
+    expect(contarFiltrosDoPainel({ ...base, departamentoId: DEPTOS[0]!.id }, true)).toBe(1);
+    expect(contarFiltrosDoPainel({ ...base, departamentoId: DEPTOS[0]!.id }, false)).toBe(0);
+    expect(contarFiltrosDoPainel({ ...base, busca: 'mesa', acao: true }, true)).toBe(0);
+    expect(contarFiltrosDoPainel({ ...base, etapa: ['COTACAO'], de: '2026-01-01', atrasadas: true, departamentoId: DEPTOS[0]!.id }, true)).toBe(4);
   });
 });
