@@ -457,6 +457,29 @@ describe('GET /api/solicitacoes — filtros e paginação', () => {
     expect(typeof res.body.meta.pageSize).toBe('number');
   });
 
+  it('cada linha traz valorEstimado (soma dos itens) e valorCotado (cotação selecionada ou null), sem expor os arrays', async () => {
+    const semCotacao = await criarSolicitacao(tokens.alice, 3); // 3 itens x 100
+    const comCotacao = await criarSolicitacao(tokens.alice, 2); // 2 itens x 100
+    await prisma.solicitacao.update({ where: { id: comCotacao }, data: { etapaAtual: 'COTACAO' } });
+    await prisma.cotacao.createMany({
+      data: [
+        { solicitacaoId: comCotacao, fornecedor: 'A', valorTotal: 150.5, prazoEntregaDias: 3, selecionada: true, criadoPorId: ids.carol },
+        { solicitacaoId: comCotacao, fornecedor: 'B', valorTotal: 90, prazoEntregaDias: 5, selecionada: false, criadoPorId: ids.carol },
+      ],
+    });
+
+    for (const query of ['', '?ordenarPor=valorTotal']) {
+      const res = await request(app).get(`/api/solicitacoes${query}`).set('Authorization', `Bearer ${tokens.alice}`);
+      const linhas = res.body.data as Record<string, unknown>[];
+      const a = linhas.find((l) => l['id'] === semCotacao)!;
+      const b = linhas.find((l) => l['id'] === comCotacao)!;
+      expect(a).toMatchObject({ valorEstimado: 300, valorCotado: null });
+      expect(b).toMatchObject({ valorEstimado: 200, valorCotado: 150.5 });
+      expect(a).not.toHaveProperty('itens');
+      expect(a).not.toHaveProperty('cotacoes');
+    }
+  });
+
   it('filtra por etapa=RASCUNHO — retorna apenas rascunhos', async () => {
     await criarSolicitacao(tokens.alice); // RASCUNHO
     const id2 = await criarSolicitacao(tokens.alice);

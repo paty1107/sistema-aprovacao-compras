@@ -113,7 +113,28 @@ const INCLUDE_LISTAGEM = {
   solicitante: { select: { id: true, nome: true } },
   departamento: { select: { id: true, nome: true } },
   _count: { select: { itens: true, cotacoes: true } },
+  // Só para calcular os valores da listagem; os arrays não saem na resposta.
+  itens: { select: { quantidade: true, valorUnitarioEstimado: true } },
+  cotacoes: { where: { selecionada: true }, select: { valorTotal: true }, take: 1 },
 } as const;
+
+/**
+ * Linha da listagem: troca os arrays auxiliares por dois valores prontos.
+ * valorEstimado = soma dos itens; valorCotado = cotação selecionada (null se não houver).
+ */
+function resumirParaListagem<
+  T extends {
+    itens: { quantidade: number; valorUnitarioEstimado: { toNumber(): number } }[];
+    cotacoes: { valorTotal: { toNumber(): number } }[];
+  },
+>({ itens, cotacoes, ...resto }: T) {
+  const estimado = itens.reduce((acc, i) => acc + i.valorUnitarioEstimado.toNumber() * i.quantidade, 0);
+  return {
+    ...resto,
+    valorEstimado: Math.round(estimado * 100) / 100,
+    valorCotado: cotacoes[0]?.valorTotal.toNumber() ?? null,
+  };
+}
 
 
 export interface SolicitacaoResumoExport {
@@ -257,7 +278,9 @@ export function criarSolicitacaoRepository(prisma: PrismaClient, relogio: Relogi
           include: INCLUDE_LISTAGEM,
         });
         const idIdx = new Map(pageIds.map((id, i) => [id, i]));
-        const data = [...unordered].sort((a, b) => (idIdx.get(a.id) ?? 0) - (idIdx.get(b.id) ?? 0));
+        const data = [...unordered]
+          .sort((a, b) => (idIdx.get(a.id) ?? 0) - (idIdx.get(b.id) ?? 0))
+          .map(resumirParaListagem);
 
         return { data, meta: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) || 1 } };
       }
@@ -274,7 +297,7 @@ export function criarSolicitacaoRepository(prisma: PrismaClient, relogio: Relogi
         prisma.solicitacao.count({ where }),
       ]);
 
-      return { data, meta: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) || 1 } };
+      return { data: data.map(resumirParaListagem), meta: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) || 1 } };
     },
 
     async listarParaExport(filtros, whereVisibilidade, limite) {
