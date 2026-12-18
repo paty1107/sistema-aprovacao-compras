@@ -1,6 +1,6 @@
 export function PlaceholderPagina({ titulo, descricao }: { titulo: string; descricao: string }) {
   return (
-    <section aria-labelledby="titulo-pagina" className="mx-auto max-w-3xl">
+    <section aria-labelledby="titulo-pagina" className="w-full">
       <h1 id="titulo-pagina" className="text-2xl font-semibold tracking-tight">
         {titulo}
       </h1>

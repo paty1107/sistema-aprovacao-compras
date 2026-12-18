@@ -1,12 +1,12 @@
-import { BarChart3, ClipboardList, FileText, type LucideIcon } from 'lucide-react';
+import { ClipboardList, LayoutDashboard, Receipt, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
 import { itensDoMenu, type ItemMenu, type Perfil } from '@/lib/perfis';
 
 const ICONES: Record<ItemMenu['icone'], LucideIcon> = {
   solicitacoes: ClipboardList,
-  cotacoes: FileText,
-  painel: BarChart3,
+  cotacoes: Receipt,
+  painel: LayoutDashboard,
 };
 
 interface Props {
@@ -32,7 +32,9 @@ export function MenuLateral({ perfil, pathname, onNavegar }: Props) {
                 className={cn(
                   'flex min-h-11 items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors',
                   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white',
-                  ativo ? 'bg-white/15 text-white' : 'text-sidebar-foreground/85 hover:bg-white/10 hover:text-white',
+                  ativo
+                    ? 'bg-destaque text-destaque-foreground'
+                    : 'text-sidebar-foreground/85 hover:bg-white/10 hover:text-white',
                 )}
               >
                 <Icone className="size-5 shrink-0" aria-hidden="true" />
