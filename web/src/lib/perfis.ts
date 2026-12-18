@@ -27,6 +27,14 @@ export const ITENS_MENU: readonly ItemMenu[] = [
   { href: '/painel', rotulo: 'Painel', icone: 'painel', perfis: ['GESTOR', 'FINANCEIRO', 'ADMIN'] },
 ];
 
+/**
+ * Só COMPRAS, FINANCEIRO e ADMIN enxergam solicitações de mais de um departamento.
+ * O solicitante vê só as próprias e o gestor só as do seu departamento: o filtro não teria o que filtrar.
+ */
+export function perfilVeVariosDepartamentos(perfil: Perfil): boolean {
+  return perfil === 'COMPRAS' || perfil === 'FINANCEIRO' || perfil === 'ADMIN';
+}
+
 /** Rotas com restrição própria (mais específicas que o item de menu que as contém). */
 const RESTRICOES_ROTA: readonly { href: string; perfis: readonly Perfil[] }[] = [
   { href: '/solicitacoes/nova', perfis: ['SOLICITANTE'] },

@@ -8,6 +8,7 @@ import { clienteDoServidor, exigirAcesso } from '@/lib/api/servidor';
 import { AtalhoAguardando } from '@/components/atalho-aguardando';
 import { buscarDepartamentos, contarAguardandoAcao } from '@/lib/api/solicitacoes';
 import type { DepartamentoResumo } from '@/lib/api/tipos';
+import { perfilVeVariosDepartamentos } from '@/lib/perfis';
 import { lerEstado, paraQuery, paraQueryFiltros } from '@/lib/filtros-lista';
 
 export const metadata: Metadata = { title: 'Solicitações' };
@@ -15,14 +16,15 @@ export const metadata: Metadata = { title: 'Solicitações' };
 export default async function PaginaSolicitacoes({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const usuario = await exigirAcesso('/solicitacoes');
   const lido = lerEstado(await searchParams);
-  // Solicitante só vê as próprias solicitações: o filtro de departamento não existe para ele (nem pela URL).
-  const estado = usuario.perfil === 'SOLICITANTE' ? { ...lido, departamentoId: undefined } : lido;
+  // Solicitante e gestor não têm filtro de departamento (nem pela URL): só veem um departamento.
+  const comDepartamentos = perfilVeVariosDepartamentos(usuario.perfil);
+  const estado = comDepartamentos ? lido : { ...lido, departamentoId: undefined };
   const cliente = await clienteDoServidor();
   const comAtalho = usuario.perfil !== 'ADMIN'; // administrador não tem ação pendente por etapa
 
   // O filtro de departamento é opcional: se a consulta falhar, a página segue sem ele.
   const [departamentos, aguardando] = await Promise.all([
-    usuario.perfil === 'SOLICITANTE'
+    !comDepartamentos
       ? Promise.resolve<DepartamentoResumo[]>([])
       : buscarDepartamentos(cliente).then((ds) => ds.map(({ id, nome }) => ({ id, nome }))).catch((): DepartamentoResumo[] => []),
     comAtalho ? contarAguardandoAcao(cliente).catch(() => null) : Promise.resolve(null),
