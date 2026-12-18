@@ -1,6 +1,6 @@
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
 import Link from 'next/link';
-import { BadgeEtapa } from '@/components/badge-etapa';
+import { EtapaComRotulo } from '@/components/etapa-com-rotulo';
 import { LinhaClicavel } from '@/components/linha-clicavel';
 import { PrazoSolicitacao } from '@/components/prazo-solicitacao';
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -77,7 +77,7 @@ export function TabelaSolicitacoes({ linhas, estado, total, agora }: Props) {
               <TableCell>{s.solicitante.nome}</TableCell>
               <TableCell>{s.departamento.nome}</TableCell>
               <TableCell>
-                <BadgeEtapa etapa={s.etapaAtual} />
+                <EtapaComRotulo etapa={s.etapaAtual} devolvida={s.devolvida} />
               </TableCell>
               <TableCell>
                 <ValorSolicitacao valorCotado={s.valorCotado} valorEstimado={s.valorEstimado} />

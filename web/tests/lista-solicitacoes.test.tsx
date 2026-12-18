@@ -20,6 +20,7 @@ vi.mock('@/lib/api/servidor', () => ({ clienteDoServidor: vi.fn(), DESTINO_SESSA
 import { ListaSolicitacoes } from '@/components/lista-solicitacoes';
 
 const linha = (n: number): SolicitacaoListagem => ({
+  devolvida: false,
   id: `id-${n}`, numero: n, titulo: `Compra ${n}`, etapaAtual: 'COTACAO', criadoEm: '2026-06-01T15:00:00Z',
   prazoEtapaAtual: null, solicitante: { id: 's', nome: 'Alice' }, departamento: { id: 'd', nome: 'TI' }, valorEstimado: 10, valorCotado: null,
 });

@@ -1,6 +1,6 @@
 import { ESTADO_PADRAO, paraQueryApi, type EstadoLista } from '../filtros-lista';
 import type { ClienteApi } from './cliente';
-import type { DepartamentoResumo, PaginaSolicitacoes } from './tipos';
+import type { DepartamentoResumo, PaginaSolicitacoes, SolicitacaoDetalhe } from './tipos';
 
 export function buscarSolicitacoes(cliente: ClienteApi, estado: EstadoLista): Promise<PaginaSolicitacoes> {
   return cliente.requisicao<PaginaSolicitacoes>(`/api/solicitacoes?${paraQueryApi(estado).toString()}`);
@@ -14,4 +14,9 @@ export function buscarDepartamentos(cliente: ClienteApi): Promise<DepartamentoRe
 export async function contarAguardandoAcao(cliente: ClienteApi): Promise<number> {
   const pagina = await buscarSolicitacoes(cliente, { ...ESTADO_PADRAO, acao: true, itens: 10 });
   return pagina.meta.total;
+}
+
+/** Detalhe com as ações permitidas ao usuário logado. 404 (inexistente ou não visível) vira ApiError(404). */
+export function buscarSolicitacao(cliente: ClienteApi, id: string): Promise<SolicitacaoDetalhe> {
+  return cliente.requisicao<SolicitacaoDetalhe>(`/api/solicitacoes/${encodeURIComponent(id)}`);
 }

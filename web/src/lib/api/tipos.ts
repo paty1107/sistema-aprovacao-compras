@@ -27,6 +27,8 @@ export interface SolicitacaoListagem {
   prazoEtapaAtual: string | null;
   solicitante: { id: string; nome: string };
   departamento: { id: string; nome: string };
+  /** Voltou ao rascunho por devolução do gestor. */
+  devolvida: boolean;
   /** Soma dos itens (quantidade x valor unitário estimado). */
   valorEstimado: number;
   /** Valor da cotação selecionada; null enquanto não houver. */
@@ -41,4 +43,76 @@ export interface PaginaSolicitacoes {
 export interface DepartamentoResumo {
   id: string;
   nome: string;
+}
+
+/** Ações que o BACK-END autoriza para o usuário logado em cada solicitação (o front só mostra estas). */
+export type AcaoPermitida =
+  | 'EDITAR'
+  | 'SUBMETER'
+  | 'APROVAR_GESTOR'
+  | 'DEVOLVER'
+  | 'REPROVAR_GESTOR'
+  | 'AVANCAR_COTACAO'
+  | 'APROVAR_FINANCEIRO'
+  | 'REPROVAR_FINANCEIRO'
+  | 'CANCELAR';
+
+export type AcaoTransicao = Exclude<AcaoPermitida, 'EDITAR'>;
+
+export interface ItemDetalhe {
+  id: string;
+  descricao: string;
+  quantidade: number;
+  /** Decimal serializado como texto pela API (ex.: "6200"). */
+  valorUnitarioEstimado: string;
+}
+
+export interface CotacaoDetalhe {
+  id: string;
+  fornecedor: string;
+  valorTotal: string;
+  prazoEntregaDias: number;
+  observacao: string | null;
+  selecionada: boolean;
+  criadoEm: string;
+}
+
+export interface AnexoDetalhe {
+  id: string;
+  nomeOriginal: string;
+  mimeType: string;
+  tamanhoBytes: number;
+  criadoEm: string;
+}
+
+export interface PassoHistorico {
+  id: string;
+  etapaOrigem: Etapa | null;
+  etapaDestino: Etapa;
+  comentario: string | null;
+  criadoEm: string;
+  usuario: { id: string; nome: string };
+}
+
+export interface SolicitacaoDetalhe {
+  id: string;
+  numero: number;
+  titulo: string;
+  justificativa: string;
+  etapaAtual: Etapa;
+  prazoEtapaAtual: string | null;
+  motivoReprovacao: string | null;
+  criadoEm: string;
+  atualizadoEm: string;
+  solicitante: { id: string; nome: string; email: string; perfil: Perfil };
+  departamento: { id: string; nome: string };
+  itens: ItemDetalhe[];
+  cotacoes: CotacaoDetalhe[];
+  anexos: AnexoDetalhe[];
+  historico: PassoHistorico[];
+  /** Voltou ao rascunho por devolução do gestor. */
+  devolvida: boolean;
+  acoesPermitidas: AcaoPermitida[];
+  /** Para onde cada ação leva (ex.: AVANCAR_COTACAO → CONCLUIDA ou APROVACAO_FINANCEIRA). */
+  destinoDasAcoes: Partial<Record<AcaoTransicao, Etapa>>;
 }
