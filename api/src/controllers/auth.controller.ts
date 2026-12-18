@@ -18,5 +18,13 @@ export function criarAuthController(authService: AuthService) {
         next(err);
       }
     },
+
+    async me(req: Request, res: Response, next: NextFunction): Promise<void> {
+      try {
+        res.status(200).json(await authService.me(req.usuario!.id));
+      } catch (err) {
+        next(err);
+      }
+    },
   };
 }

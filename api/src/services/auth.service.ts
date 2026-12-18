@@ -13,6 +13,8 @@ export interface UsuarioLogado {
 
 export interface AuthService {
   login(dados: { email: string; senha: string }): Promise<{ token: string; usuario: UsuarioLogado }>;
+  /** Dados do usuário dono do token (o token só carrega id e perfil). */
+  me(usuarioId: string): Promise<UsuarioLogado>;
 }
 
 export function criarAuthService(repo: UsuarioRepository): AuthService {
@@ -31,6 +33,14 @@ export function criarAuthService(repo: UsuarioRepository): AuthService {
         token,
         usuario: { id: usuario.id, nome: usuario.nome, email: usuario.email, perfil: usuario.perfil },
       };
+    },
+
+    async me(usuarioId) {
+      const usuario = await repo.buscarPorId(usuarioId);
+      if (!usuario || !usuario.ativo) {
+        throw new AppError(401, 'Usuário inexistente ou inativo', 'TOKEN_INVALIDO');
+      }
+      return { id: usuario.id, nome: usuario.nome, email: usuario.email, perfil: usuario.perfil };
     },
   };
 }
