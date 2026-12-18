@@ -226,6 +226,11 @@ describe('cobertura do seed', () => {
     }
   });
 
+  it('o departamento do Bob (TI) tem ao menos 2 solicitações aguardando a aprovação dele', () => {
+    const doBob = sols.filter((s) => s.departamento.nome === 'TI' && s.etapaAtual === 'APROVACAO_GESTOR');
+    expect(doBob.length).toBeGreaterThanOrEqual(2);
+  });
+
   it('há variedade de solicitantes e departamentos', () => {
     expect(new Set(sols.map((s) => s.solicitante.id)).size).toBeGreaterThanOrEqual(4);
     expect(new Set(sols.map((s) => s.departamento.nome)).size).toBeGreaterThanOrEqual(3);

@@ -238,6 +238,15 @@ export async function executarSeed({
     [{ descricao: 'Pacote de mídia paga (30 dias)', quantidade: 1, valorUnitarioEstimado: 12000 }]);
   await gestorAtrasada.submeter(atrasada(G)); // prazo vencido há 12 h
 
+  // Departamento do Bob (TI): duas solicitações aguardando a aprovação dele, para a demonstração do gestor.
+  const tiNoPrazo = await Cena.criar('aprovação do gestor no prazo (TI)', 'alice', noPrazo(G) + 5, 'Fones com cancelamento de ruído', 'Fones para a equipe de suporte, que atende em ambiente aberto',
+    [{ descricao: 'Headset USB com cancelamento de ruído', quantidade: 10, valorUnitarioEstimado: 420 }]);
+  await tiNoPrazo.submeter(noPrazo(G) + 2);
+
+  const tiAtrasada = await Cena.criar('aprovação do gestor ATRASADA (TI)', 'bruno', atrasada(G) + 6, 'Docking stations', 'Estações de acoplamento para o novo espaço de trabalho híbrido',
+    [{ descricao: 'Docking station USB-C', quantidade: 8, valorUnitarioEstimado: 890 }]);
+  await tiAtrasada.submeter(atrasada(G)); // prazo vencido há 12 h
+
   // ── 4. Cotação ─────────────────────────────────────────────────────────────
   const cotSemCotacao = await Cena.criar('cotação no prazo, sem cotações', 'julia', noPrazo(C) + 6, 'Coletores de dados portáteis', 'Equipamentos para conferência de estoque no galpão',
     [{ descricao: 'Coletor de dados Android com leitor 2D', quantidade: 6, valorUnitarioEstimado: 2100 }]);
