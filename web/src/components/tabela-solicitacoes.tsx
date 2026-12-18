@@ -19,7 +19,7 @@ interface Props {
 const ROTULO_CAMPO: Record<CampoOrdenacao, string> = {
   numero: 'número',
   prazoEtapaAtual: 'prazo',
-  valorTotal: 'valor cotado',
+  valorTotal: 'valor',
   criadoEm: 'data de criação',
 };
 
@@ -60,7 +60,7 @@ export function TabelaSolicitacoes({ linhas, estado, total, agora }: Props) {
             <TableHead>Solicitante</TableHead>
             <TableHead>Departamento</TableHead>
             <TableHead>Etapa</TableHead>
-            <CabecalhoOrdenavel campo="valorTotal" rotulo="Valor" estado={estado} dica="A ordenação considera o valor cotado" />
+            <CabecalhoOrdenavel campo="valorTotal" rotulo="Valor" estado={estado} dica="Ordena pelo valor exibido: cotado, senão estimado" />
             <CabecalhoOrdenavel campo="prazoEtapaAtual" rotulo="Prazo" estado={estado} />
             <CabecalhoOrdenavel campo="criadoEm" rotulo="Criada em" estado={estado} />
           </TableRow>

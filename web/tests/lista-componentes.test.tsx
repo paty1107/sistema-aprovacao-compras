@@ -1,6 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { AtalhoAguardando } from '@/components/atalho-aguardando';
 import { AcoesLista } from '@/components/acoes-lista';
 import { BadgeEtapa } from '@/components/badge-etapa';
 import { CardsSolicitacoes } from '@/components/cards-solicitacoes';
@@ -53,6 +54,51 @@ describe('BadgeEtapa', () => {
   it.each(ETAPAS)('etapa %s mostra o texto (não só cor)', (etapa) => {
     render(<BadgeEtapa etapa={etapa} />);
     expect(screen.getByText(ROTULO_ETAPA[etapa])).toBeInTheDocument();
+  });
+});
+
+describe('BadgeEtapa — Cancelada se distingue do Rascunho', () => {
+  it('todas as etapas têm estilos diferentes entre si', () => {
+    const estilos = ETAPAS.map((etapa) => {
+      const { container, unmount } = render(<BadgeEtapa etapa={etapa} />);
+      const classes = container.firstElementChild!.className.split(/\s+/).filter((c) => /^(bg|text|border)-/.test(c)).sort().join(' ');
+      unmount();
+      return classes;
+    });
+    expect(new Set(estilos).size).toBe(ETAPAS.length);
+  });
+
+  it('Cancelada é sólida e escura; Rascunho é claro — e ambos mantêm o texto', () => {
+    const { container: c1 } = render(<BadgeEtapa etapa="CANCELADA" />);
+    const { container: c2 } = render(<BadgeEtapa etapa="RASCUNHO" />);
+    expect(c1.firstElementChild!.className).toMatch(/bg-zinc-800/);
+    expect(c2.firstElementChild!.className).toMatch(/bg-slate-100/);
+    expect(screen.getByText('Cancelada')).toBeInTheDocument();
+    expect(screen.getByText('Rascunho')).toBeInTheDocument();
+  });
+});
+
+describe('AtalhoAguardando', () => {
+  it('mostra a quantidade e liga o atalho (descartando a etapa escolhida à mão)', () => {
+    render(<AtalhoAguardando estado={{ ...ESTADO_PADRAO, etapa: ['CONCLUIDA'], pagina: 3 }} quantidade={7} />);
+    const link = screen.getByRole('link', { name: /Aguardando minha ação.*7/ });
+    expect(link).not.toHaveAttribute('aria-current');
+    const q = new URLSearchParams(link.getAttribute('href')!.split('?')[1]);
+    expect(q.get('acao')).toBe('1');
+    expect(q.has('etapa')).toBe(false);
+    expect(q.has('pagina')).toBe(false);
+  });
+
+  it('ativo: marca aria-current e o clique desliga, mantendo os outros filtros', () => {
+    render(<AtalhoAguardando estado={{ ...ESTADO_PADRAO, acao: true, busca: 'mesa' }} quantidade={0} />);
+    const link = screen.getByRole('link', { name: /Aguardando minha ação.*0/ });
+    expect(link).toHaveAttribute('aria-current', 'true');
+    expect(link.getAttribute('href')).toBe('/solicitacoes?busca=mesa');
+  });
+
+  it('sem contagem (falha ao consultar) o atalho continua utilizável, sem número', () => {
+    render(<AtalhoAguardando estado={ESTADO_PADRAO} quantidade={null} />);
+    expect(screen.getByRole('link', { name: 'Aguardando minha ação' })).toBeInTheDocument();
   });
 });
 

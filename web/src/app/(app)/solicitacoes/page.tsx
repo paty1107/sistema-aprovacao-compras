@@ -5,7 +5,8 @@ import { SkeletonLista } from '@/components/estados-lista';
 import { FiltrosSolicitacoes } from '@/components/filtros-solicitacoes';
 import { ListaSolicitacoes } from '@/components/lista-solicitacoes';
 import { clienteDoServidor, exigirAcesso } from '@/lib/api/servidor';
-import { buscarDepartamentos } from '@/lib/api/solicitacoes';
+import { AtalhoAguardando } from '@/components/atalho-aguardando';
+import { buscarDepartamentos, contarAguardandoAcao } from '@/lib/api/solicitacoes';
 import type { DepartamentoResumo } from '@/lib/api/tipos';
 import { lerEstado, paraQuery, paraQueryFiltros } from '@/lib/filtros-lista';
 
@@ -13,15 +14,19 @@ export const metadata: Metadata = { title: 'Solicitações' };
 
 export default async function PaginaSolicitacoes({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const usuario = await exigirAcesso('/solicitacoes');
-  const estado = lerEstado(await searchParams);
+  const lido = lerEstado(await searchParams);
+  // Solicitante só vê as próprias solicitações: o filtro de departamento não existe para ele (nem pela URL).
+  const estado = usuario.perfil === 'SOLICITANTE' ? { ...lido, departamentoId: undefined } : lido;
+  const cliente = await clienteDoServidor();
+  const comAtalho = usuario.perfil !== 'ADMIN'; // administrador não tem ação pendente por etapa
 
   // O filtro de departamento é opcional: se a consulta falhar, a página segue sem ele.
-  let departamentos: DepartamentoResumo[] = [];
-  try {
-    departamentos = (await buscarDepartamentos(await clienteDoServidor())).map(({ id, nome }) => ({ id, nome }));
-  } catch {
-    departamentos = [];
-  }
+  const [departamentos, aguardando] = await Promise.all([
+    usuario.perfil === 'SOLICITANTE'
+      ? Promise.resolve<DepartamentoResumo[]>([])
+      : buscarDepartamentos(cliente).then((ds) => ds.map(({ id, nome }) => ({ id, nome }))).catch((): DepartamentoResumo[] => []),
+    comAtalho ? contarAguardandoAcao(cliente).catch(() => null) : Promise.resolve(null),
+  ]);
 
   return (
     <section aria-labelledby="titulo-pagina" className="space-y-5">
@@ -32,7 +37,9 @@ export default async function PaginaSolicitacoes({ searchParams }: { searchParam
         <AcoesLista perfil={usuario.perfil} queryFiltros={paraQueryFiltros(estado)} />
       </div>
 
-      <FiltrosSolicitacoes estado={estado} departamentos={departamentos} />
+      {comAtalho && <AtalhoAguardando estado={estado} quantidade={aguardando} />}
+
+      <FiltrosSolicitacoes estado={estado} perfil={usuario.perfil} departamentos={departamentos} />
 
       {/* key = query: cada combinação de filtros mostra o esqueleto enquanto o servidor busca os dados. */}
       <Suspense key={paraQuery(estado)} fallback={<SkeletonLista />}>

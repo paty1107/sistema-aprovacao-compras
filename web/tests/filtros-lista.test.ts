@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ESTADO_PADRAO, lerEstado, paraQuery, paraQueryApi, paraQueryApiExportacao, paraQueryFiltros, proximaOrdem } from '@/lib/filtros-lista';
+import { ESTADO_PADRAO, lerEstado, paraQuery, paraQueryApi, paraQueryApiExportacao, paraQueryFiltros, proximaOrdem, temFiltrosAtivos } from '@/lib/filtros-lista';
 
 const UUID = '3f2b8c1e-5d4a-4b6f-9a7e-1c2d3e4f5a6b';
 
@@ -64,12 +64,29 @@ describe('parâmetros enviados à API', () => {
     expect(q.get('ordem')).toBe('asc');
   });
 
+  it('o atalho vira aguardandoMinhaAcao na API, na lista e na exportação', () => {
+    const estado = { ...ESTADO_PADRAO, acao: true };
+    expect(paraQueryApi(estado).get('aguardandoMinhaAcao')).toBe('true');
+    expect(paraQueryApiExportacao(estado).get('aguardandoMinhaAcao')).toBe('true');
+    expect(paraQueryApi(ESTADO_PADRAO).has('aguardandoMinhaAcao')).toBe(false);
+  });
+
   it('a exportação leva os mesmos filtros, mas sem paginação e ordenação', () => {
     const q = paraQueryApiExportacao({ ...ESTADO_PADRAO, busca: 'mesa', pagina: 5, itens: 50 });
     expect(q.get('busca')).toBe('mesa');
     expect(q.has('page')).toBe(false);
     expect(q.has('pageSize')).toBe(false);
     expect(q.has('ordenarPor')).toBe(false);
+  });
+});
+
+describe('atalho na URL', () => {
+  it('acao=1 vai e volta da URL e conta como filtro ativo', () => {
+    expect(lerEstado({ acao: '1' }).acao).toBe(true);
+    expect(lerEstado({ acao: 'sim' }).acao).toBe(false);
+    expect(paraQuery({ ...ESTADO_PADRAO, acao: true })).toBe('acao=1');
+    expect(paraQueryFiltros({ ...ESTADO_PADRAO, acao: true, pagina: 2 })).toBe('acao=1');
+    expect(temFiltrosAtivos({ ...ESTADO_PADRAO, acao: true })).toBe(true);
   });
 });
 
