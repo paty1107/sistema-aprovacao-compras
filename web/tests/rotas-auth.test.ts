@@ -80,6 +80,12 @@ describe('POST /api/auth/login (route handler)', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it('Codespaces: Origin reescrito para http://localhost:3000 + X-Forwarded-Host público é aceito', async () => {
+    fetchMock.mockReturnValue(json(401, {}));
+    const res = await login(pedido({ email: 'bob@flowdesk.local', senha: 'x' }, { origin: 'http://localhost:3000', 'x-forwarded-host': 'abc-3000.app.github.dev' }));
+    expect(res.status).toBe(401); // passou pela checagem de origem e chegou à API
+  });
+
   it('Origin do próprio site é aceito (inclusive atrás de proxy, via X-Forwarded-Host)', async () => {
     fetchMock.mockReturnValue(json(401, {}));
     const res = await login(pedido({ email: 'bob@flowdesk.local', senha: 'x' }, { origin: 'https://abc-3000.app.github.dev', 'x-forwarded-host': 'abc-3000.app.github.dev' }));
