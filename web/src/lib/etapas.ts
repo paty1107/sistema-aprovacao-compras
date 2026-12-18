@@ -1,29 +1,8 @@
-export const ETAPAS = [
-  'RASCUNHO',
-  'APROVACAO_GESTOR',
-  'COTACAO',
-  'APROVACAO_FINANCEIRA',
-  'CONCLUIDA',
-  'REPROVADA',
-  'CANCELADA',
-] as const;
-export type Etapa = (typeof ETAPAS)[number];
+// Etapas e rótulos vêm do CONTRATO compartilhado com a API (a mesma fonte usa o PDF e o Excel).
+import { ETAPAS, ETAPAS_FINAIS, ROTULO_ETAPA, ehEtapa, type EtapaContrato } from '@contrato/etapas';
 
-export const ROTULO_ETAPA: Record<Etapa, string> = {
-  RASCUNHO: 'Rascunho',
-  APROVACAO_GESTOR: 'Aprovação do gestor',
-  COTACAO: 'Cotação',
-  APROVACAO_FINANCEIRA: 'Aprovação financeira',
-  CONCLUIDA: 'Concluída',
-  REPROVADA: 'Reprovada',
-  CANCELADA: 'Cancelada',
-};
-
-export const ETAPAS_FINAIS: readonly Etapa[] = ['CONCLUIDA', 'REPROVADA', 'CANCELADA'];
-
-export function ehEtapa(valor: unknown): valor is Etapa {
-  return typeof valor === 'string' && (ETAPAS as readonly string[]).includes(valor);
-}
+export type Etapa = EtapaContrato;
+export { ETAPAS, ETAPAS_FINAIS, ROTULO_ETAPA, ehEtapa };
 
 /** Mesma regra da API: prazo da etapa vencido. Etapas finais nunca contam como atrasadas. */
 export function estaAtrasada(etapa: Etapa, prazo: string | Date | null, agora: Date = new Date()): boolean {

@@ -32,8 +32,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
   const cliente = criarClienteApi({ baseUrl: URL_API, token });
   try {
-    const sol = await cliente.requisicao<{ etapaAtual: string }>(`/api/solicitacoes/${id}/transicao`, { method: 'PATCH', body: corpo.data });
-    return NextResponse.json({ etapaAtual: sol.etapaAtual }, { headers: { 'Cache-Control': 'no-store' } });
+    // A API responde com o detalhe já atualizado (nova etapa, histórico e ações permitidas deste usuário).
+    // Repassá-lo permite à tela se atualizar na hora, sem depender de uma nova busca.
+    const sol = await cliente.requisicao<unknown>(`/api/solicitacoes/${id}/transicao`, { method: 'PATCH', body: corpo.data });
+    return NextResponse.json(sol, { headers: { 'Cache-Control': 'no-store' } });
   } catch (erro) {
     return respostaDoErro(erro, 'Não foi possível concluir a ação agora. Tente novamente.');
   }

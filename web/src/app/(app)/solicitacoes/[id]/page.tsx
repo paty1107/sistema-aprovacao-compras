@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
-import { CabecalhoDetalhe } from '@/components/detalhe/cabecalho';
-import { Anexos, Cotacoes, DadosGerais, Itens, LinhaDoTempo } from '@/components/detalhe/secoes';
+import { DetalheSolicitacao } from '@/components/detalhe/detalhe-solicitacao';
 import { ApiError, SessaoExpiradaError } from '@/lib/api/cliente';
 import { clienteDoServidor, DESTINO_SESSAO_EXPIRADA, exigirAcesso } from '@/lib/api/servidor';
 import { buscarSolicitacao } from '@/lib/api/solicitacoes';
@@ -23,23 +22,5 @@ export default async function PaginaDetalheSolicitacao({ params }: { params: Pro
   }
   if (!sol) notFound();
 
-  const temAcoes = sol.acoesPermitidas.length > 0;
-
-  return (
-    // No celular a barra de ações é fixa no rodapé: o espaço extra evita que ela cubra o fim do conteúdo.
-    <article aria-labelledby="titulo-pagina" className={temAcoes ? 'space-y-5 pb-28 lg:pb-0' : 'space-y-5'}>
-      <CabecalhoDetalhe sol={sol} agora={new Date()} />
-      <div className="grid gap-5 lg:grid-cols-3">
-        <div className="space-y-5 lg:col-span-2">
-          <DadosGerais sol={sol} />
-          <Itens sol={sol} />
-          <Cotacoes sol={sol} />
-          <Anexos sol={sol} />
-        </div>
-        <div>
-          <LinhaDoTempo sol={sol} />
-        </div>
-      </div>
-    </article>
-  );
+  return <DetalheSolicitacao inicial={sol} agoraIso={new Date().toISOString()} />;
 }

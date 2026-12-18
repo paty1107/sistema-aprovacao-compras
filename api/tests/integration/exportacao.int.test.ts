@@ -138,8 +138,8 @@ describe('GET /api/solicitacoes/:id/pdf', () => {
     expect(texto).toContain('Fornecedor Alfa (selecionada)');
     expect(texto).toContain('Fornecedor Beta');
     expect(texto).not.toContain('Fornecedor Beta (selecionada)');
-    expect(texto).toMatch(/Rascunho > Aprovação do Gestor/);
-    expect(texto).toMatch(/Aprovação do Gestor > Cotação/);
+    expect(texto).toMatch(/Rascunho > Aprovação do gestor/);
+    expect(texto).toMatch(/Aprovação do gestor > Cotação/);
     expect(texto).toContain('Prazo da etapa');
     expect(texto).toContain('Página 1 de 1');
     expect(texto).toMatch(/Gerado em \d{2}\/\d{2}\/\d{4}/);
@@ -222,7 +222,7 @@ describe('GET /api/solicitacoes/exportar.xlsx', () => {
     const a = linhas['Planilha A']!;
     const b = linhas['Planilha B']!;
     expect(a.getCell(3).value).toBe('Alice E');
-    expect(a.getCell(5).value).toBe('Aprovação do Gestor');
+    expect(a.getCell(5).value).toBe('Aprovação do gestor');
     expect(a.getCell(6).value).toBe(300);
     expect(a.getCell(7).value).toBeNull();
     expect(a.getCell(8).value).toBeInstanceOf(Date);

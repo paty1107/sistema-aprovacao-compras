@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, ErroDeRedeError, SessaoExpiradaError } from '@/lib/api/cliente';
 import type { SolicitacaoDetalhe } from '@/lib/api/tipos';
@@ -32,7 +32,9 @@ vi.mock('@/lib/api/solicitacoes', () => ({ buscarSolicitacao: (...a: unknown[]) 
 import PaginaDetalheSolicitacao from '@/app/(app)/solicitacoes/[id]/page';
 import SolicitacaoNaoEncontrada from '@/app/(app)/solicitacoes/[id]/not-found';
 import { CabecalhoDetalhe } from '@/components/detalhe/cabecalho';
-import { Anexos, Cotacoes, DadosGerais, Itens, LinhaDoTempo } from '@/components/detalhe/secoes';
+import { Anexos, Cotacoes, DadosGerais, Itens, LinhaDoTempo, textoSemCotacoes } from '@/components/detalhe/secoes';
+import { AvisoDevolucao } from '@/components/detalhe/aviso-devolucao';
+import { DetalheSolicitacao } from '@/components/detalhe/detalhe-solicitacao';
 
 const AGORA = new Date('2026-06-10T12:00:00Z');
 
@@ -139,16 +141,30 @@ describe('cabeçalho', () => {
 describe('seções', () => {
   it('itens: subtotal por linha e total estimado, em tabela com caption', () => {
     render(<Itens sol={detalhe()} />);
-    expect(screen.getByRole('table')).toBeInTheDocument();
-    const linhaNotebook = screen.getByText('Notebook').closest('tr')!;
-    expect(linhaNotebook).toHaveTextContent('R$ 18.600,00'); // 3 x 6.200
-    const linhaMouse = screen.getByText('Mouse').closest('tr')!;
-    expect(linhaMouse).toHaveTextContent('R$ 455,00'); // 10 x 45,50
-    expect(screen.getByText('Total estimado').closest('tr')).toHaveTextContent('R$ 19.055,00');
+    const tabela = within(screen.getByRole('table'));
+    expect(tabela.getByText('Notebook').closest('tr')).toHaveTextContent('R$ 18.600,00'); // 3 x 6.200
+    expect(tabela.getByText('Mouse').closest('tr')).toHaveTextContent('R$ 455,00'); // 10 x 45,50
+    expect(tabela.getByText('Total estimado').closest('tr')).toHaveTextContent('R$ 19.055,00');
+  });
+
+  it('itens no celular: cada item é um bloco (descrição em cima; qtd., valor e subtotal embaixo) e o total no fim', () => {
+    render(<Itens sol={detalhe()} />);
+    const blocos = within(screen.getByRole('list', { name: 'Itens da solicitação' })).getAllByRole('listitem');
+    expect(blocos).toHaveLength(2);
+    const notebook = within(blocos[0]!);
+    expect(notebook.getByText('Notebook')).toBeInTheDocument();
+    expect(notebook.getByText('Qtd.').nextElementSibling).toHaveTextContent('3');
+    expect(notebook.getByText('Valor unit.').nextElementSibling).toHaveTextContent('R$ 6.200,00');
+    expect(notebook.getByText('Subtotal').nextElementSibling).toHaveTextContent('R$ 18.600,00');
+    // o bloco do celular aparece só abaixo de sm; a tabela, de sm para cima
+    expect(blocos[0]!.closest('.sm\\:hidden')).not.toBeNull();
+    expect(screen.getByRole('table').closest('.hidden.sm\\:block')).not.toBeNull();
+    const totalCelular = screen.getAllByText('Total estimado').find((e) => e.closest('.sm\\:hidden'))!;
+    expect(totalCelular.parentElement).toHaveTextContent('R$ 19.055,00');
   });
 
   it('cotações: a selecionada fica destacada com texto; sem cotações há mensagem', () => {
-    const { unmount } = render(<Cotacoes sol={detalhe()} />);
+    const { unmount } = render(<Cotacoes sol={detalhe({ etapaAtual: 'COTACAO', historico: [{ id: 'h', etapaOrigem: 'APROVACAO_GESTOR', etapaDestino: 'COTACAO', comentario: null, criadoEm: '2026-06-03T15:00:00Z', usuario: { id: 'g1', nome: 'Bob Gestor' } }] })} />);
     expect(screen.getByText('Nenhuma cotação registrada.')).toBeInTheDocument();
     unmount();
     render(
@@ -210,5 +226,94 @@ describe('seções', () => {
     });
     render(<LinhaDoTempo sol={sol} />);
     expect(screen.getByText('Sem verba')).toBeInTheDocument();
+  });
+});
+
+describe('cotações vazias: mensagem conforme o ponto do fluxo', () => {
+  const passo = (destino: string) => ({ id: 'h', etapaOrigem: null, etapaDestino: destino as never, comentario: null, criadoEm: '2026-06-03T15:00:00Z', usuario: { id: 'u', nome: 'U' } });
+
+  it.each(['RASCUNHO', 'APROVACAO_GESTOR'] as const)('antes da cotação (%s): explica quem registra e quando', (etapa) => {
+    const sol = detalhe({ etapaAtual: etapa, historico: [passo('RASCUNHO')] });
+    expect(textoSemCotacoes(sol)).toBe('As cotações são registradas por Compras após a aprovação do gestor.');
+    render(<Cotacoes sol={sol} />);
+    expect(screen.getByText('As cotações são registradas por Compras após a aprovação do gestor.')).toBeInTheDocument();
+    expect(screen.queryByText('Nenhuma cotação registrada.')).not.toBeInTheDocument();
+  });
+
+  it('já passou pela cotação e continua sem cotação: "Nenhuma cotação registrada."', () => {
+    expect(textoSemCotacoes(detalhe({ etapaAtual: 'COTACAO', historico: [passo('COTACAO')] }))).toBe('Nenhuma cotação registrada.');
+  });
+
+  it('encerrada antes da cotação (reprovada pelo gestor): não promete cotação futura', () => {
+    expect(textoSemCotacoes(detalhe({ etapaAtual: 'REPROVADA', historico: [passo('APROVACAO_GESTOR')] }))).toBe('Esta solicitação foi encerrada antes da etapa de cotação.');
+  });
+});
+
+describe('aviso de devolução (para o solicitante)', () => {
+  const devolvida = () => detalhe({ etapaAtual: 'RASCUNHO', devolvida: true, acoesPermitidas: ['EDITAR', 'SUBMETER', 'CANCELAR'] });
+
+  it('mostra no topo quem devolveu, quando e o comentário', () => {
+    render(<AvisoDevolucao sol={devolvida()} />);
+    expect(screen.getByText(/Devolvida por Bob Gestor/)).toBeInTheDocument();
+    expect(screen.getByText(/Falta a nota fiscal/)).toBeInTheDocument();
+    expect(screen.getByText(/envie novamente/i)).toBeInTheDocument();
+  });
+
+  it('usa a devolução MAIS RECENTE quando houve mais de uma', () => {
+    const sol = devolvida();
+    sol.historico.push({ id: 'h4', etapaOrigem: 'APROVACAO_GESTOR', etapaDestino: 'RASCUNHO', comentario: 'Agora falta o orçamento', criadoEm: '2026-06-04T15:00:00Z', usuario: { id: 'g2', nome: 'Gestora Nova' } });
+    render(<AvisoDevolucao sol={sol} />);
+    expect(screen.getByText(/Devolvida por Gestora Nova/)).toBeInTheDocument();
+    expect(screen.getByText(/Agora falta o orçamento/)).toBeInTheDocument();
+    expect(screen.queryByText(/Falta a nota fiscal/)).not.toBeInTheDocument();
+  });
+
+  it('não aparece para quem não pode editar (não é o solicitante), nem se a solicitação não foi devolvida', () => {
+    const { container, rerender } = render(<AvisoDevolucao sol={{ ...devolvida(), acoesPermitidas: ['CANCELAR'] }} />);
+    expect(container).toBeEmptyDOMElement();
+    rerender(<AvisoDevolucao sol={detalhe({ devolvida: false, acoesPermitidas: ['EDITAR'] })} />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it('o comentário é texto (HTML não é interpretado)', () => {
+    const sol = devolvida();
+    sol.historico[2]!.comentario = '<img src=x onerror=alert(1)>';
+    const { container } = render(<AvisoDevolucao sol={sol} />);
+    expect(container.querySelector('img')).toBeNull();
+    expect(screen.getByText(/<img src=x/)).toBeInTheDocument();
+  });
+});
+
+describe('detalhe: a tela acompanha os dados novos', () => {
+  it('quando o servidor entrega outro detalhe (refresh), a tela troca para ele', () => {
+    const { rerender } = render(<DetalheSolicitacao inicial={detalhe({ etapaAtual: 'APROVACAO_GESTOR' })} agoraIso={AGORA.toISOString()} />);
+    expect(within(screen.getByRole('heading', { level: 1 }).parentElement!.parentElement!).getAllByText('Aprovação do gestor').length).toBeGreaterThan(0);
+    rerender(<DetalheSolicitacao inicial={detalhe({ etapaAtual: 'CONCLUIDA' })} agoraIso={AGORA.toISOString()} />);
+    expect(screen.getAllByText('Concluída').length).toBeGreaterThan(0);
+  });
+});
+
+describe('detalhe: atualização imediata depois da ação (regressão: tela ficava velha até o F5)', () => {
+  it('a tela troca etapa, histórico e botões com a resposta da transição, sem esperar o servidor', async () => {
+    const { default: userEvent } = await import('@testing-library/user-event');
+    const antes = detalhe({ etapaAtual: 'APROVACAO_GESTOR', acoesPermitidas: ['APROVAR_GESTOR', 'DEVOLVER', 'REPROVAR_GESTOR'] });
+    const depois = detalhe({
+      etapaAtual: 'COTACAO',
+      acoesPermitidas: [],
+      historico: [
+        ...antes.historico,
+        { id: 'h5', etapaOrigem: 'APROVACAO_GESTOR', etapaDestino: 'COTACAO', comentario: 'Segue para cotação', criadoEm: '2026-06-05T15:00:00Z', usuario: { id: 'g1', nome: 'Bob Gestor' } },
+      ],
+    });
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(JSON.stringify(depois), { status: 200, headers: { 'Content-Type': 'application/json' } }))));
+    render(<DetalheSolicitacao inicial={antes} agoraIso={AGORA.toISOString()} />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Aprovar' }));
+
+    // sem nenhum novo render vindo do servidor (router.refresh é um mock sem efeito aqui)
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Aprovar' })).not.toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: 'Devolver para ajuste' })).not.toBeInTheDocument();
+    expect(screen.getByText('Segue para cotação')).toBeInTheDocument();
+    vi.unstubAllGlobals();
   });
 });
