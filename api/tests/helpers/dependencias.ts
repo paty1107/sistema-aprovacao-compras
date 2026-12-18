@@ -32,6 +32,7 @@ function dependenciasPadrao(): Dependencias {
     },
     authService: {
       login: async () => ({ token: 'stub', usuario: { id: '', nome: '', email: '', perfil: 'SOLICITANTE' as const } }),
+      me: async () => ({ id: '', nome: '', email: '', perfil: 'SOLICITANTE' as const }),
     },
     solicitacaoService: {
       criar: async () => ({}),
