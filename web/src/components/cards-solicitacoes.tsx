@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { BadgeEtapa } from '@/components/badge-etapa';
+import { EtapaComRotulo } from '@/components/etapa-com-rotulo';
 import { PrazoSolicitacao } from '@/components/prazo-solicitacao';
 import { ValorSolicitacao } from '@/components/valor-solicitacao';
 import type { SolicitacaoListagem } from '@/lib/api/tipos';
@@ -19,7 +19,7 @@ export function CardsSolicitacoes({ linhas, agora }: { linhas: SolicitacaoListag
               <p className="min-w-0 font-medium break-words">
                 <span className="tabular-nums text-muted-foreground">#{s.numero}</span> {s.titulo}
               </p>
-              <BadgeEtapa etapa={s.etapaAtual} className="shrink-0" />
+              <EtapaComRotulo etapa={s.etapaAtual} devolvida={s.devolvida} className="shrink-0 justify-end" />
             </div>
             <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
               <div>

@@ -42,6 +42,7 @@ function linha(parcial: Partial<SolicitacaoListagem> = {}): SolicitacaoListagem 
     departamento: { id: 'd1', nome: 'Tecnologia' },
     valorEstimado: 1000,
     valorCotado: null,
+    devolvida: false,
     ...parcial,
   };
 }
@@ -180,6 +181,30 @@ describe('TabelaSolicitacoes', () => {
     render(<TabelaSolicitacoes linhas={[linha()]} estado={estado} total={1} agora={AGORA} />);
     expect(screen.getByText(/1\.000,00/)).toBeInTheDocument();
     expect(screen.getByText('estimado')).toBeInTheDocument();
+  });
+});
+
+describe('rótulo "Devolvida" na lista e nos cards', () => {
+  const estado = { ...ESTADO_PADRAO };
+
+  it('tabela: aparece junto do badge só na solicitação devolvida', () => {
+    render(<TabelaSolicitacoes linhas={[linha({ id: 'a', titulo: 'Com ajuste', devolvida: true, etapaAtual: 'RASCUNHO' }), linha({ id: 'b', numero: 43, titulo: 'Sem ajuste', etapaAtual: 'RASCUNHO' })]} estado={estado} total={2} agora={AGORA} />);
+    expect(screen.getAllByText('Devolvida')).toHaveLength(1);
+    const linhaDoRotulo = screen.getByText('Devolvida').closest('tr')!;
+    expect(within(linhaDoRotulo).getByText('Com ajuste')).toBeInTheDocument();
+    expect(within(linhaDoRotulo).getByText('Rascunho')).toBeInTheDocument();
+  });
+
+  it('cards: o rótulo e o badge de etapa ficam no mesmo cartão', () => {
+    render(<CardsSolicitacoes linhas={[linha({ devolvida: true, etapaAtual: 'RASCUNHO' })]} agora={AGORA} />);
+    const cartao = screen.getByRole('link');
+    expect(within(cartao).getByText('Devolvida')).toBeInTheDocument();
+    expect(within(cartao).getByText('Rascunho')).toBeInTheDocument();
+  });
+
+  it('o rótulo tem texto (não depende só da cor) e não aparece quando não é devolvida', () => {
+    render(<CardsSolicitacoes linhas={[linha({ devolvida: false, etapaAtual: 'RASCUNHO' })]} agora={AGORA} />);
+    expect(screen.queryByText('Devolvida')).not.toBeInTheDocument();
   });
 });
 

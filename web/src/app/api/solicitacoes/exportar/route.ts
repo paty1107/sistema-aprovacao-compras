@@ -1,21 +1,16 @@
-import { NextResponse } from 'next/server';
-import { ApiError, criarClienteApi, ErroDeRedeError, SessaoExpiradaError } from '@/lib/api/cliente';
+import { criarClienteApi } from '@/lib/api/cliente';
+import { respostaDeErro, respostaDoErro, tokenDaRequisicao } from '@/lib/api/rotas';
 import { lerEstadoDeSearchParams, paraQueryApiExportacao } from '@/lib/filtros-lista';
-import { COOKIE_TOKEN } from '@/lib/sessao';
 
 const MIME_XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-
-function erro(status: number, mensagem: string) {
-  return NextResponse.json({ mensagem }, { status, headers: { 'Cache-Control': 'no-store' } });
-}
 
 /**
  * Exportação para Excel: o navegador não conhece o token (cookie httpOnly), então este handler
  * repassa os mesmos filtros da lista para a API, com o token do cookie, e devolve o arquivo.
  */
 export async function GET(request: Request) {
-  const token = new RegExp(`(?:^|;\\s*)${COOKIE_TOKEN}=([^;]+)`).exec(request.headers.get('cookie') ?? '')?.[1];
-  if (!token) return erro(401, 'Sessão expirada. Entre novamente.');
+  const token = tokenDaRequisicao(request);
+  if (!token) return respostaDeErro(401, 'Sessão expirada. Entre novamente.', 'SESSAO_EXPIRADA');
 
   const estado = lerEstadoDeSearchParams(new URL(request.url).searchParams);
   const cliente = criarClienteApi({ baseUrl: process.env.API_URL ?? 'http://localhost:3001', token });
@@ -31,9 +26,6 @@ export async function GET(request: Request) {
       },
     });
   } catch (e) {
-    if (e instanceof SessaoExpiradaError) return erro(401, 'Sessão expirada. Entre novamente.');
-    if (e instanceof ApiError && e.status === 422) return erro(422, e.message);
-    if (e instanceof ErroDeRedeError) return erro(503, 'Não foi possível conectar ao servidor. Tente novamente.');
-    return erro(502, 'Não foi possível gerar a planilha agora. Tente novamente.');
+    return respostaDoErro(e, 'Não foi possível gerar a planilha agora. Tente novamente.');
   }
 }

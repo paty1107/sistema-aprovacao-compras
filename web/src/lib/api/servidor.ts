@@ -4,9 +4,10 @@ import { cache } from 'react';
 import { rotaPermitida } from '../perfis';
 import { COOKIE_TOKEN } from '../sessao';
 import { criarClienteApi, SessaoExpiradaError } from './cliente';
+import { URL_API } from './servidor-config';
 import type { UsuarioLogado } from './tipos';
 
-export const URL_API = process.env.API_URL ?? 'http://localhost:3001';
+export { URL_API };
 export const DESTINO_SESSAO_EXPIRADA = '/login?aviso=sessao-expirada';
 
 /** Cliente da API para Server Components/handlers: lê o token do cookie httpOnly. */
