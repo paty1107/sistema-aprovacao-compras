@@ -1,4 +1,5 @@
-import type { Prisma } from '../generated/prisma/client.js';
+import { Prisma } from '../generated/prisma/client.js';
+import { escopoParaSql, type EscopoConsulta } from '../helpers/visibilidade.js';
 import type { Etapa } from '../generated/prisma/enums.js';
 import type { PrismaClient } from '../generated/prisma/client.js';
 import { AppError } from '../errors/app-error.js';
@@ -7,6 +8,8 @@ import { relogioSistema, type Relogio } from '../lib/relogio.js';
 export interface FiltrosListagem {
   /** Cláusula de visibilidade calculada pelo service (nunca vem do HTTP direto) */
   _whereVisibilidade?: Prisma.SolicitacaoWhereInput;
+  /** Os mesmos recortes em formato estruturado, para a ordenação por valor feita em SQL. */
+  _escopos?: EscopoConsulta[];
   etapa?: Etapa[];
   solicitanteId?: string;
   departamentoId?: string;
@@ -48,8 +51,8 @@ function construirWhere(
   if (busca) {
     const numBusca = parseInt(busca, 10);
     const orConds: Prisma.SolicitacaoWhereInput[] = [
-      { titulo: { contains: busca, mode: 'insensitive' } },
-      { justificativa: { contains: busca, mode: 'insensitive' } },
+      { titulo: { contains: escaparCuringas(busca), mode: 'insensitive' } },
+      { justificativa: { contains: escaparCuringas(busca), mode: 'insensitive' } },
     ];
     if (!isNaN(numBusca) && numBusca > 0) orConds.push({ numero: numBusca });
     conditions.push({ OR: orConds });
@@ -59,6 +62,43 @@ function construirWhere(
     : conditions.length === 1 ? (conditions[0] ?? {})
     : { AND: conditions };
 }
+
+/**
+ * O `contains` do Prisma NÃO escapa os curingas do LIKE (% e _): buscar "%" casaria com tudo.
+ * Escapamos com barra invertida (o escape padrão do PostgreSQL) nos dois caminhos, Prisma e SQL.
+ */
+const escaparCuringas = (texto: string) => texto.replace(/[\\%_]/g, '\\$&');
+
+/**
+ * Os mesmos filtros de `construirWhere`, em SQL (alias `s` para `solicitacoes`).
+ * Usado só na ordenação por valor; a equivalência com a versão Prisma é coberta por teste.
+ */
+function construirCondicoesSql(filtros: FiltrosExport, escopos: EscopoConsulta[]): Prisma.Sql {
+  const c: Prisma.Sql[] = escopos.map(escopoParaSql);
+  const { etapa, solicitanteId, departamentoId, criadoDe, criadoAte, atrasadas, busca } = filtros;
+  if (etapa?.length) c.push(Prisma.sql`s."etapaAtual" = ANY(${etapa}::"Etapa"[])`);
+  if (departamentoId) c.push(Prisma.sql`s."departamentoId" = ${departamentoId}`);
+  if (solicitanteId) c.push(Prisma.sql`s."solicitanteId" = ${solicitanteId}`);
+  if (criadoDe) c.push(Prisma.sql`s."criadoEm" >= ${criadoDe}`);
+  if (criadoAte) c.push(Prisma.sql`s."criadoEm" <= ${criadoAte}`);
+  if (atrasadas) c.push(Prisma.sql`s."prazoEtapaAtual" < ${new Date()}`);
+  if (busca) {
+    const padrao = `%${escaparCuringas(busca)}%`;
+    const numero = parseInt(busca, 10);
+    c.push(
+      !isNaN(numero) && numero > 0
+        ? Prisma.sql`(s.titulo ILIKE ${padrao} OR s.justificativa ILIKE ${padrao} OR s.numero = ${numero})`
+        : Prisma.sql`(s.titulo ILIKE ${padrao} OR s.justificativa ILIKE ${padrao})`,
+    );
+  }
+  return c.length === 0 ? Prisma.sql`TRUE` : Prisma.join(c, ' AND ');
+}
+
+/** Valor exibido na lista, em SQL: cotação selecionada, senão a soma dos itens (quantidade x valor unitário). */
+const SQL_VALOR_EXIBIDO = Prisma.sql`COALESCE(
+  (SELECT c."valorTotal" FROM cotacoes c WHERE c."solicitacaoId" = s.id AND c.selecionada ORDER BY c."criadoEm" LIMIT 1),
+  (SELECT COALESCE(SUM(i.quantidade * i."valorUnitarioEstimado"), 0) FROM itens_solicitacao i WHERE i."solicitacaoId" = s.id)
+)`;
 
 export interface PaginaListagem {
   data: unknown[];
@@ -119,15 +159,6 @@ const INCLUDE_LISTAGEM = {
   itens: { select: { quantidade: true, valorUnitarioEstimado: true } },
   cotacoes: { where: { selecionada: true }, select: { valorTotal: true }, take: 1 },
 } as const;
-
-/** Valor exibido na lista e usado na ordenação: cotação selecionada, senão a soma estimada dos itens. */
-function valorExibido(s: {
-  itens: { quantidade: number; valorUnitarioEstimado: { toNumber(): number } }[];
-  cotacoes: { valorTotal: { toNumber(): number } }[];
-}): number {
-  const { valorEstimado, valorCotado } = resumirParaListagem({ itens: s.itens, cotacoes: s.cotacoes });
-  return valorCotado ?? valorEstimado;
-}
 
 /**
  * Linha da listagem: troca os arrays auxiliares por dois valores prontos.
@@ -242,6 +273,7 @@ export function criarSolicitacaoRepository(prisma: PrismaClient, relogio: Relogi
 
     async listar({
       _whereVisibilidade,
+      _escopos,
       etapa,
       solicitanteId,
       departamentoId,
@@ -261,42 +293,33 @@ export function criarSolicitacaoRepository(prisma: PrismaClient, relogio: Relogi
 
       const skip = (page - 1) * pageSize;
 
-      // Ordenação por valor: o MESMO valor exibido na lista (cotado, senão estimado).
-      // Calculada em memória sobre os resultados filtrados; o desempate por número deixa a paginação estável.
+      // Ordenação por valor: ORDER BY do MESMO valor exibido na lista (cotado, senão estimado), depois pelo
+      // número (desempate estável). Ordenação, LIMIT e OFFSET acontecem no banco; só a página volta.
       if (ordenarPor === 'valorTotal') {
-        const todasBrutas = await prisma.solicitacao.findMany({
-          where,
-          select: {
-            id: true,
-            numero: true,
-            itens: { select: { quantidade: true, valorUnitarioEstimado: true } },
-            cotacoes: { where: { selecionada: true }, select: { valorTotal: true }, take: 1 },
-          },
-        });
-        const todasParaOrdenar = todasBrutas.map((s) => ({ id: s.id, numero: s.numero, valor: valorExibido(s) }));
+        const condicoes = construirCondicoesSql(
+          { etapa, solicitanteId, departamentoId, criadoDe, criadoAte, atrasadas, busca },
+          _escopos ?? [],
+        );
+        const sentido = ordem === 'asc' ? Prisma.raw('ASC') : Prisma.raw('DESC');
+        const [linhas, contagem] = await prisma.$transaction([
+          prisma.$queryRaw<{ id: string }[]>(Prisma.sql`
+            SELECT s.id FROM solicitacoes s
+            WHERE ${condicoes}
+            ORDER BY ${SQL_VALOR_EXIBIDO} ${sentido}, s.numero ASC
+            LIMIT ${pageSize} OFFSET ${skip}`),
+          prisma.$queryRaw<{ total: bigint }[]>(Prisma.sql`SELECT COUNT(*) AS total FROM solicitacoes s WHERE ${condicoes}`),
+        ]);
+        const total = Number(contagem[0]?.total ?? 0);
+        const pageIds = linhas.map((l) => l.id);
+        const meta = { page, pageSize, total, totalPages: Math.ceil(total / pageSize) || 1 };
+        if (pageIds.length === 0) return { data: [], meta };
 
-        todasParaOrdenar.sort((a, b) => {
-          const dif = ordem === 'asc' ? a.valor - b.valor : b.valor - a.valor;
-          return dif !== 0 ? dif : a.numero - b.numero;
-        });
-
-        const total = todasParaOrdenar.length;
-        const pageIds = todasParaOrdenar.slice(skip, skip + pageSize).map((s) => s.id);
-
-        if (pageIds.length === 0) {
-          return { data: [], meta: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) || 1 } };
-        }
-
-        const unordered = await prisma.solicitacao.findMany({
-          where: { id: { in: pageIds } },
-          include: INCLUDE_LISTAGEM,
-        });
-        const idIdx = new Map(pageIds.map((id, i) => [id, i]));
-        const data = [...unordered]
-          .sort((a, b) => (idIdx.get(a.id) ?? 0) - (idIdx.get(b.id) ?? 0))
+        const registros = await prisma.solicitacao.findMany({ where: { id: { in: pageIds } }, include: INCLUDE_LISTAGEM });
+        const posicao = new Map(pageIds.map((id, i) => [id, i]));
+        const data = registros
+          .sort((x, y) => (posicao.get(x.id) ?? 0) - (posicao.get(y.id) ?? 0))
           .map(resumirParaListagem);
-
-        return { data, meta: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) || 1 } };
+        return { data, meta };
       }
 
       const orderByMap: Record<string, Prisma.SolicitacaoOrderByWithRelationInput> = {
