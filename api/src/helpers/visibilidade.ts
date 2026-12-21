@@ -1,5 +1,7 @@
 import { Prisma } from '../generated/prisma/client.js';
 import type { Etapa } from '../generated/prisma/enums.js';
+import { AppError } from '../errors/app-error.js';
+import type { SolicitacaoRepository } from '../repositories/solicitacao.repository.js';
 import type { UsuarioRepository } from '../repositories/usuario.repository.js';
 
 export interface UsuarioParaVisibilidade {
@@ -112,4 +114,20 @@ export async function calcularWhereDaConsulta(
   aguardandoMinhaAcao?: boolean,
 ): Promise<Prisma.SolicitacaoWhereInput> {
   return escoposParaWhere(await calcularEscoposDaConsulta(usuario, usuarioRepo, aguardandoMinhaAcao));
+}
+
+export type GuardaVisibilidade = (solicitacaoId: string, usuario: UsuarioParaVisibilidade) => Promise<void>;
+
+/**
+ * Guarda ÚNICA de visibilidade para toda rota que recebe o id de uma solicitação. Deve ser a PRIMEIRA coisa que a
+ * operação faz: quem não vê a solicitação recebe 404 (igual a "não existe"), antes de qualquer checagem de perfil,
+ * etapa ou conteúdo. Assim nenhuma resposta (403, 409, 422) revela que ela existe.
+ */
+export function criarGuardaVisibilidade(solicitacaoRepo: SolicitacaoRepository, usuarioRepo: UsuarioRepository): GuardaVisibilidade {
+  return async (solicitacaoId, usuario) => {
+    const where = await calcularWhereVisibilidade(usuario, usuarioRepo);
+    if (!(await solicitacaoRepo.existeVisivel(solicitacaoId, where))) {
+      throw new AppError(404, 'Solicitação não encontrada', 'NAO_ENCONTRADO');
+    }
+  };
 }

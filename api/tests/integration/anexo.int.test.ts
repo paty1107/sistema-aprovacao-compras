@@ -185,7 +185,7 @@ beforeAll(async () => {
       authService: criarAuthService(usuarioRepo),
       solicitacaoService,
       departamentoService: criarDepartamentoService(criarDepartamentoRepository(prisma)),
-      cotacaoService: criarCotacaoService(cotacaoRepo, solicitacaoRepo),
+      cotacaoService: criarCotacaoService(cotacaoRepo, solicitacaoRepo, usuarioRepo),
       painelService: criarPainelService(criarPainelRepository(prisma), usuarioRepo),
       anexoService: criarAnexoService(criarAnexoRepository(prisma), solicitacaoService, storage),
     }),
