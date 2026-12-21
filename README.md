@@ -116,6 +116,30 @@ rótulo (`getByRole`, `getByLabel`) e não há esperas fixas. As telas principai
 pelo axe-core (falha em problemas sérios ou críticos). No CI o job `e2e` roda depois do
 `verificar` e, se algo falhar, guarda o relatório, o trace, os prints e o vídeo como artefato.
 
+### Rodando com Docker
+
+Imagens de produção (build multi-stage, usuário não-root, `HEALTHCHECK`) e um compose próprio, separado do
+`docker-compose.yml` de desenvolvimento, com nomes (`flowdesk-prod-*`) e portas que não colidem com o ambiente
+de desenvolvimento: web em **8080**, API em `127.0.0.1:8081`, Postgres sem porta publicada.
+
+```bash
+cp .env.producao.example .env     # preencha POSTGRES_PASSWORD e JWT_SECRET (openssl rand -hex 32)
+docker compose -f docker-compose.prod.yml up --build
+# abre em http://localhost:8080
+```
+
+Ordem de subida: `postgres` (saudável) → `migrar` (`prisma migrate deploy`, termina) → `api` (saudável) → `web`.
+Dados de demonstração (opcional; apaga solicitações existentes, não use com dados reais):
+
+```bash
+docker compose -f docker-compose.prod.yml --profile demo run --rm seed-demo   # senha dos usuários: Seed@123
+```
+
+Parar: `docker compose -f docker-compose.prod.yml down` (acrescente `-v` para apagar também o banco e os anexos).
+Todas as variáveis estão documentadas em `.env.producao.example`; nenhuma é gravada nas imagens. O banco novo vem
+vazio: sem o seed não há usuários nem configuração inicial. O cookie de sessão é `Secure`: fora de `localhost`,
+sirva o front por HTTPS (proxy reverso) e ajuste `WEB_URL`.
+
 ## Decisões técnicas
 
 ### SLA e prazo por etapa

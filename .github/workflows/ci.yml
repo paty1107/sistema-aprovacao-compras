@@ -88,3 +88,56 @@ jobs:
             e2e/test-results/
             e2e/resultado.json
           retention-days: 7
+
+  docker:
+    name: Docker (imagens e teste de fumaça)
+    needs: verificar
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      COMPOSE: docker compose -f docker-compose.prod.yml
+    steps:
+      - uses: actions/checkout@v4
+      # Segredos de mentira, gerados nesta execução: o compose de produção exige os dois e nada vai para a imagem.
+      - name: Criar o .env de teste
+        run: |
+          cp .env.producao.example .env
+          echo "POSTGRES_PASSWORD=$(openssl rand -hex 12)" >> .env
+          echo "JWT_SECRET=$(openssl rand -hex 32)" >> .env
+      - name: Construir as imagens
+        run: $COMPOSE build
+      - name: Tamanho final de cada imagem
+        run: |
+          {
+            echo "## Imagens Docker"
+            echo
+            echo "| Imagem | Tamanho |"
+            echo "|---|---|"
+            docker image ls --format '{{.Repository}}|{{.Size}}' | grep '^flowdesk-prod' | sort -u | awk -F'|' '{print "| " $1 " | " $2 " |"}'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      # --wait: sobe tudo e só volta quando os serviços com healthcheck ficam saudáveis (e a migração termina com sucesso).
+      - name: Subir o compose de produção
+        run: $COMPOSE up -d --wait --wait-timeout 180
+      - name: Teste de fumaça
+        run: |
+          set -euo pipefail
+          curl -fsS http://localhost:8081/api/health
+          echo
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/login)" = 200
+          # Banco + API + front juntos: carrega a demonstração e entra pelo próprio front (login -> lista).
+          $COMPOSE --profile demo run --rm seed-demo > /dev/null
+          curl -fsS -c cookies.txt -o /dev/null -X POST http://localhost:8080/api/auth/login \
+            -H 'Origin: http://localhost:8080' -H 'Content-Type: application/json' \
+            -d '{"email":"admin@flowdesk.local","senha":"Seed@123"}'
+          test "$(curl -s -b cookies.txt -o /dev/null -w '%{http_code}' http://localhost:8080/solicitacoes)" = 200
+      - name: Conferir usuário não-root
+        run: |
+          for c in flowdesk-prod-api flowdesk-prod-web; do
+            u=$(docker exec "$c" id -un); echo "$c roda como $u"; test "$u" != root
+          done
+      - name: Logs dos serviços (se falhou)
+        if: failure()
+        run: $COMPOSE logs --no-color
+      - name: Derrubar
+        if: always()
+        run: $COMPOSE down -v

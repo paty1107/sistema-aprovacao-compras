@@ -1,0 +1,111 @@
+# Produção: Postgres + migração + API + web. Separado do docker-compose.yml (desenvolvimento).
+#
+#   cp .env.producao.example .env      # preencha POSTGRES_PASSWORD e JWT_SECRET
+#   docker compose -f docker-compose.prod.yml up --build
+#
+# Abre em http://localhost:8080 (portas e nomes diferentes dos do ambiente de desenvolvimento).
+# Dados de demonstração (opcional, depois que tudo subiu):
+#   docker compose -f docker-compose.prod.yml --profile demo run --rm seed-demo
+name: flowdesk-prod
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: flowdesk-prod-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-flowdesk}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no arquivo .env (veja .env.producao.example)}
+      POSTGRES_DB: ${POSTGRES_DB:-flowdesk}
+    volumes:
+      - dados-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Tarefa pontual: aplica as migrações pendentes e termina. A API só sobe depois que ela conclui com sucesso.
+  migrar:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+      target: migrar
+    image: flowdesk-prod-migrar
+    container_name: flowdesk-prod-migrar
+    restart: "no"
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-flowdesk}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-flowdesk}?schema=public
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+      target: final
+    image: flowdesk-prod-api
+    container_name: flowdesk-prod-api
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-flowdesk}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-flowdesk}?schema=public
+      JWT_SECRET: ${JWT_SECRET:?Defina JWT_SECRET no arquivo .env (veja .env.producao.example)}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-8h}
+      CORS_ORIGIN: ${WEB_URL:-http://localhost:8080}
+      APP_URL: ${WEB_URL:-http://localhost:8080}
+      SMTP_HOST: ${SMTP_HOST:-localhost}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-FlowDesk <nao-responda@flowdesk.local>}
+    ports:
+      - "127.0.0.1:${API_PORT:-8081}:3001"
+    volumes:
+      - anexos:/app/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrar:
+        condition: service_completed_successfully
+
+  web:
+    build:
+      context: .
+      dockerfile: web/Dockerfile
+      args:
+        NEXT_PUBLIC_MODO_DEMO: ${MODO_DEMO:-false}
+    image: flowdesk-prod-web
+    container_name: flowdesk-prod-web
+    restart: unless-stopped
+    environment:
+      API_URL: http://api:3001
+      ORIGENS_PERMITIDAS: ${WEB_URL:-http://localhost:8080}
+    ports:
+      - "${WEB_PORT:-8080}:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+
+  # Opcional (perfil "demo"): carrega os dados de demonstração. Recusa rodar com NODE_ENV=production,
+  # por isso usa a imagem de migração (sem NODE_ENV). Apaga solicitações existentes: não use com dados reais.
+  seed-demo:
+    profiles: ["demo"]
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+      target: migrar
+    image: flowdesk-prod-migrar
+    container_name: flowdesk-prod-seed
+    restart: "no"
+    command: ["npm", "run", "db:seed"]
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-flowdesk}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-flowdesk}?schema=public
+      JWT_SECRET: ${JWT_SECRET:?Defina JWT_SECRET no arquivo .env}  # o seed usa os mesmos services da API, que validam o ambiente
+    depends_on:
+      migrar:
+        condition: service_completed_successfully
+
+volumes:
+  dados-postgres:
+  anexos:
