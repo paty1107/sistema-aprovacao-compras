@@ -37,3 +37,47 @@ jobs:
           DATABASE_URL: postgresql://flowdesk:flowdesk@localhost:5432/flowdesk_test?schema=public
           JWT_SECRET: ci-secret-para-testes-minimo-16-chars
           JWT_EXPIRES_IN: 1h
+
+  e2e:
+    name: E2E (Playwright)
+    needs: verificar
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: flowdesk
+          POSTGRES_PASSWORD: flowdesk
+          POSTGRES_DB: flowdesk_e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Instalar o Chromium e as bibliotecas do sistema
+        run: npx playwright install --with-deps chromium
+      # Compila o front (next build) e roda a suíte contra API e banco reais; o seed recria o banco antes de cada execução.
+      - run: npm run e2e
+        env:
+          CI: true
+          E2E_DATABASE_URL: postgresql://flowdesk:flowdesk@localhost:5432/flowdesk_e2e?schema=public
+      # Só quando algo falha: relatório HTML e, por teste, trace (passo a passo navegável), prints e vídeo.
+      - name: Guardar relatório, traces, prints e vídeos
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-falhas
+          path: |
+            e2e/playwright-report/
+            e2e/test-results/
+          retention-days: 7

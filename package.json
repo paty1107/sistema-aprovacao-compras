@@ -4,7 +4,8 @@
   "workspaces": [
     "packages/contrato",
     "api",
-    "web"
+    "web",
+    "e2e"
   ],
   "scripts": {
     "prepare": "npm run build -w @flowdesk/contrato",
@@ -12,7 +13,9 @@
     "typecheck": "npm run build -w @flowdesk/contrato && npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
     "verificar": "npm run build -w @flowdesk/contrato && npm run lint && npm run typecheck && npm test && npm run build",
-    "build": "npm run build --workspaces --if-present"
+    "build": "npm run build --workspaces --if-present",
+    "e2e": "npm run build -w web && npm run e2e -w @flowdesk/e2e",
+    "e2e:ui": "npm run build -w web && npm run e2e:ui -w @flowdesk/e2e"
   },
   "allowScripts": {
     "@prisma/engines@7.10.1": true,
