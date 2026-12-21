@@ -43,14 +43,23 @@ export function temErros(erros: ErrosForm): boolean {
   return !!erros.titulo || !!erros.justificativa || !!erros.itens || Object.values(erros.itensCampos).some((c) => Object.keys(c).length > 0);
 }
 
+/**
+ * Chaves dos itens que o USUÁRIO adiciona (só no navegador, depois da hidratação). O contador não pode gerar as chaves
+ * dos itens iniciais: o servidor renderiza o HTML com o contador do processo (que sobe a cada requisição) e o navegador
+ * hidrata com o contador zerado; as duas chaves seriam diferentes, e o `id` do campo que fica na tela (o do servidor)
+ * poderia colidir com o de um item adicionado depois (o rótulo do 2º item passaria a apontar para o campo do 1º).
+ */
 let contador = 0;
 export function novaChave(): string {
   contador += 1;
   return `i${contador}`;
 }
 
-export function itemVazio(): ItemForm {
-  return { chave: novaChave(), descricao: '', quantidade: '1', valor: '' };
+/** Chave dos itens iniciais: depende só da posição, então servidor e navegador geram a mesma (prefixo próprio: nunca colide com `novaChave`). */
+export const chaveInicial = (posicao: number): string => `s${posicao}`;
+
+export function itemVazio(chave: string = novaChave()): ItemForm {
+  return { chave, descricao: '', quantidade: '1', valor: '' };
 }
 
 /** 123456n → "1.234,56" (sem o símbolo; o "R$" fica no rótulo do campo). */
@@ -87,13 +96,13 @@ export function dadosParaSalvar(dados: DadosForm): DadosForm {
 }
 
 export function dadosIniciais(sol?: Pick<SolicitacaoDetalhe, 'titulo' | 'justificativa' | 'itens'>): DadosForm {
-  if (!sol) return { titulo: '', justificativa: '', itens: [itemVazio()] };
+  if (!sol) return { titulo: '', justificativa: '', itens: [itemVazio(chaveInicial(0))] };
   return {
     titulo: sol.titulo,
     justificativa: sol.justificativa,
-    itens: sol.itens.map((i) => {
+    itens: sol.itens.map((i, posicao) => {
       const c = decimalParaCentavos(i.valorUnitarioEstimado);
-      return { chave: novaChave(), descricao: i.descricao, quantidade: String(i.quantidade), valor: c === null ? i.valorUnitarioEstimado : centavosParaTexto(c) };
+      return { chave: chaveInicial(posicao), descricao: i.descricao, quantidade: String(i.quantidade), valor: c === null ? i.valorUnitarioEstimado : centavosParaTexto(c) };
     }),
   };
 }
