@@ -6,6 +6,8 @@
 # Abre em http://localhost:8080 (portas e nomes diferentes dos do ambiente de desenvolvimento).
 # Dados de demonstração (opcional, depois que tudo subiu):
 #   docker compose -f docker-compose.prod.yml --profile demo run --rm seed-demo
+# Primeira inicialização do banco de produção (configuração padrão + primeiro administrador; pode repetir):
+#   docker compose -f docker-compose.prod.yml --profile setup run --rm setup-producao
 name: flowdesk-prod
 
 services:
@@ -86,6 +88,29 @@ services:
     depends_on:
       api:
         condition: service_healthy
+
+  # Opcional (perfil "setup"): inicialização do banco de produção, idempotente. Cria a configuração padrão (limite de
+  # dispensa e SLA) e o primeiro ADMIN a partir de ADMIN_EMAIL / ADMIN_NOME / ADMIN_SENHA (mín. 12 caracteres).
+  # O que já existe não é alterado. A senha vem do ambiente e nunca é registrada em log.
+  setup-producao:
+    profiles: ["setup"]
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+      target: migrar
+    image: flowdesk-prod-migrar
+    container_name: flowdesk-prod-setup
+    restart: "no"
+    command: ["npm", "run", "setup:producao"]
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-flowdesk}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-flowdesk}?schema=public
+      # Vazios por padrão de propósito: o comando para com uma mensagem clara dizendo o que falta.
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_NOME: ${ADMIN_NOME:-}
+      ADMIN_SENHA: ${ADMIN_SENHA:-}
+    depends_on:
+      migrar:
+        condition: service_completed_successfully
 
   # Opcional (perfil "demo"): carrega os dados de demonstração. Recusa rodar com NODE_ENV=production,
   # por isso usa a imagem de migração (sem NODE_ENV). Apaga solicitações existentes: não use com dados reais.

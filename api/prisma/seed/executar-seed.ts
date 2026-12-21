@@ -11,6 +11,7 @@
  */
 
 import bcrypt from 'bcryptjs';
+import { LIMITE_DISPENSA_PADRAO, SLA_PADRAO } from './setup-producao.js';
 import type { PrismaClient } from '../../src/generated/prisma/client.js';
 import type { Perfil } from '../../src/generated/prisma/enums.js';
 import { criarRelogioControlado } from '../../src/lib/relogio.js';
@@ -21,9 +22,9 @@ import { criarCotacaoService } from '../../src/services/cotacao.service.js';
 import { criarSolicitacaoService, type UsuarioReq } from '../../src/services/solicitacao.service.js';
 
 export const SENHA_EXEMPLO = 'Seed@123';
-export const LIMITE_DISPENSA = 5000;
+export const LIMITE_DISPENSA = LIMITE_DISPENSA_PADRAO;
 /** Valores usados apenas se a configuração ainda não existir; a existente nunca é sobrescrita. */
-export const SLA_PADRAO = { APROVACAO_GESTOR: 24, COTACAO: 72, APROVACAO_FINANCEIRA: 24 } as const;
+export { SLA_PADRAO };
 
 export const DEPARTAMENTOS = ['TI', 'Financeiro', 'Compras', 'RH', 'Marketing', 'Operações'] as const;
 
