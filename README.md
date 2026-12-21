@@ -136,9 +136,17 @@ Primeira inicialização do banco de produção (o banco novo vem vazio): defina
 docker compose -f docker-compose.prod.yml --profile setup run --rm setup-producao   # fora do Docker: npm run setup:producao -w api
 ```
 
-Ele cria a configuração padrão (limite de dispensa de R$ 5.000 e o SLA de cada etapa) e o primeiro administrador.
-É idempotente: pode rodar de novo sem duplicar nem alterar nada (a senha de um usuário que já existe não é
-redefinida), e a senha nunca é escrita em log. Faltando variável ou com senha curta, ele para com uma mensagem clara.
+É um comando de **primeira inicialização**, idempotente:
+
+- **Administrador:** só é criado se ainda não existir nenhum usuário com perfil ADMIN. Havendo qualquer ADMIN
+  (mesmo com outro e-mail), não cria nada, não altera nada, mostra `Administrador já existe, nada alterado.` e
+  termina com sucesso (código 0), sem nem exigir as variáveis `ADMIN_*`. A verificação e a criação são atômicas
+  (trava no Postgres): duas execuções simultâneas num banco vazio criam um único administrador. Para trocar a senha
+  ou criar outros administradores depois, use o próprio sistema, não este comando.
+- **Configuração padrão:** cria o limite de dispensa (R$ 5.000) e o SLA de cada etapa se não existirem; o que já
+  existe, e o que foi alterado depois, nunca é sobrescrito.
+- **Segurança e erros:** a senha nunca é escrita em log nem em mensagem de erro. Sem ADMIN no banco e sem as
+  variáveis (ou com senha curta, ou e-mail inválido), o comando para com uma mensagem clara, antes de tocar no banco.
 
 Dados de demonstração (opcional, separado do setup; apaga solicitações existentes, não use com dados reais):
 

@@ -132,9 +132,12 @@ jobs:
           printf 'ADMIN_EMAIL=admin@ci.test\nADMIN_NOME=Admin CI\nADMIN_SENHA=%s\n' "$SENHA_ADMIN" >> .env
           $COMPOSE --profile setup run --rm setup-producao | tee setup1.txt
           $COMPOSE --profile setup run --rm setup-producao | tee setup2.txt
+          # Com outro e-mail, mas já existindo um ADMIN: não cria um segundo e termina com sucesso.
+          $COMPOSE --profile setup run --rm -e ADMIN_EMAIL=outro@ci.test setup-producao | tee setup3.txt
           grep -q "Administrador criado" setup1.txt
-          grep -q "nada alterado" setup2.txt
-          ! grep -q "$SENHA_ADMIN" setup1.txt setup2.txt
+          grep -q "Administrador já existe, nada alterado." setup2.txt
+          grep -q "Administrador já existe, nada alterado." setup3.txt
+          ! grep -q "$SENHA_ADMIN" setup1.txt setup2.txt setup3.txt
           # Banco + API + front juntos: entra pelo próprio front com o administrador criado (login -> lista).
           curl -fsS -c cookies.txt -o /dev/null -X POST http://localhost:8080/api/auth/login \
             -H 'Origin: http://localhost:8080' -H 'Content-Type: application/json' \

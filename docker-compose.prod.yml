@@ -90,8 +90,9 @@ services:
         condition: service_healthy
 
   # Opcional (perfil "setup"): inicialização do banco de produção, idempotente. Cria a configuração padrão (limite de
-  # dispensa e SLA) e o primeiro ADMIN a partir de ADMIN_EMAIL / ADMIN_NOME / ADMIN_SENHA (mín. 12 caracteres).
-  # O que já existe não é alterado. A senha vem do ambiente e nunca é registrada em log.
+  # dispensa e SLA) e, SOMENTE se ainda não existir nenhum ADMIN, o primeiro a partir de ADMIN_EMAIL / ADMIN_NOME /
+  # ADMIN_SENHA (mín. 12 caracteres). Havendo qualquer ADMIN, não cria nada e termina com sucesso.
+  # A senha vem do ambiente e nunca é registrada em log.
   setup-producao:
     profiles: ["setup"]
     build:

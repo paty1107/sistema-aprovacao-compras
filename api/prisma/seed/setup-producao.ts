@@ -1,7 +1,11 @@
 /**
  * Inicialização do banco de PRODUÇÃO (idempotente): cria a configuração padrão (limite de dispensa e SLA de cada
- * etapa) e o primeiro administrador, a partir de variáveis de ambiente. Roda quantas vezes for preciso:
- * o que já existe NÃO é alterado (nem a configuração, nem a senha ou o perfil de um usuário existente).
+ * etapa) e o PRIMEIRO administrador, a partir de variáveis de ambiente. Roda quantas vezes for preciso.
+ *
+ * Regra do administrador: só é criado se NÃO existir nenhum usuário com perfil ADMIN. Havendo qualquer ADMIN
+ * (mesmo com outro e-mail), nada é criado nem alterado e o comando termina com sucesso, sem sequer exigir as
+ * variáveis ADMIN_*. A verificação e a criação são atômicas (trava de aconselhamento do Postgres dentro de uma
+ * transação): duas execuções simultâneas num banco vazio criam um único ADMIN.
  *
  * Não depende de src/config/env (nada de JWT_SECRET aqui) e NUNCA escreve a senha em log ou mensagem de erro.
  */
@@ -46,6 +50,13 @@ export interface ResultadoSetup {
   adminCriado: boolean;
 }
 
+/** Chave da trava que serializa a criação do primeiro ADMIN (qualquer número fixo, exclusivo deste comando). */
+const TRAVA_PRIMEIRO_ADMIN = 7_301_001;
+export const MENSAGEM_ADMIN_EXISTE = 'Administrador já existe, nada alterado.';
+
+type Leitor = Pick<PrismaClient, 'usuario'>;
+const existeAdmin = async (db: Leitor) => (await db.usuario.count({ where: { perfil: 'ADMIN' } })) > 0;
+
 export async function executarSetupProducao({
   prisma,
   env,
@@ -57,8 +68,9 @@ export async function executarSetupProducao({
   log?: (mensagem: string) => void;
   saltRounds?: number;
 }): Promise<ResultadoSetup> {
-  // Valida ANTES de tocar no banco: variável faltando não deixa o banco pela metade.
-  const admin = lerDadosAdmin(env);
+  // Sem nenhum ADMIN no banco, as variáveis são obrigatórias e são validadas ANTES de tocar no banco (variável
+  // faltando não deixa o banco pela metade). Com um ADMIN já existente, o administrador não é assunto deste comando.
+  const admin = (await existeAdmin(prisma)) ? null : lerDadosAdmin(env);
 
   // createMany + skipDuplicates vira INSERT ... ON CONFLICT DO NOTHING: atômico no banco. (O upsert do Prisma faz
   // "buscar e depois inserir", e duas execuções simultâneas esbarrariam na chave única.) O retorno diz o que foi criado.
@@ -76,17 +88,26 @@ export async function executarSetupProducao({
   const configuracaoCriada = configCriada > 0;
   log(configuracaoCriada ? `Limite de dispensa da aprovação financeira definido: R$ ${LIMITE_DISPENSA_PADRAO}.` : 'Configuração do sistema já existe: nada alterado.');
 
-  // Se o e-mail já existe (mesmo com outro perfil), nada é tocado: nem senha, nem nome, nem perfil.
-  const senhaHash = await bcrypt.hash(admin.senha, saltRounds);
-  const { count: usuariosCriados } = await prisma.usuario.createMany({
-    data: [{ nome: admin.nome, email: admin.email, senhaHash, perfil: 'ADMIN' }],
-    skipDuplicates: true,
+  if (!admin) {
+    log(MENSAGEM_ADMIN_EXISTE);
+    return { slaCriados, configuracaoCriada, adminCriado: false };
+  }
+
+  const senhaHash = await bcrypt.hash(admin.senha, saltRounds); // fora da transação: é a parte lenta
+  const adminCriado = await prisma.$transaction(async (tx) => {
+    // A trava vale até o fim da transação: quem chega depois espera, e então enxerga o ADMIN já criado.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${TRAVA_PRIMEIRO_ADMIN})`;
+    if (await existeAdmin(tx)) return false;
+    if (await tx.usuario.findUnique({ where: { email: admin.email }, select: { id: true } })) {
+      throw new ErroSetup(`O e-mail ${admin.email} já pertence a um usuário que não é administrador. Nada foi alterado; use outro ADMIN_EMAIL.`);
+    }
+    await tx.usuario.create({ data: { nome: admin.nome, email: admin.email, senhaHash, perfil: 'ADMIN' } });
+    return true;
   });
-  const adminCriado = usuariosCriados > 0;
   log(
     adminCriado
       ? `Administrador criado: ${admin.email}. Entre com o e-mail em minúsculas e a senha definida em ADMIN_SENHA.`
-      : `O usuário ${admin.email} já existe: nada alterado (a senha e o perfil não são tocados).`,
+      : MENSAGEM_ADMIN_EXISTE,
   );
 
   return { slaCriados, configuracaoCriada, adminCriado };
