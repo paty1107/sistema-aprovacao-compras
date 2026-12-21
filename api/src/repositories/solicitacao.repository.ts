@@ -110,7 +110,23 @@ export interface CriarSolicitacaoInput {
   justificativa: string;
   solicitanteId: string;
   departamentoId: string;
-  itens: { descricao: string; quantidade: number; valorUnitarioEstimado: number }[];
+  itens: ItemPersistencia[];
+}
+
+/** Valor em dinheiro como string decimal ("1234.56"): vai direto ao Decimal do banco, sem passar por float. */
+export interface ItemPersistencia {
+  descricao: string;
+  quantidade: number;
+  valorUnitarioEstimado: string | number;
+}
+
+export interface AtualizarRascunhoParams {
+  id: string;
+  titulo: string;
+  justificativa: string;
+  itens: ItemPersistencia[];
+  /** Versão lida pelo cliente (atualizadoEm); se informada e diferente da atual, nada é salvo. */
+  atualizadoEmEsperado?: Date;
 }
 
 export interface TransicionarParams {
@@ -216,7 +232,12 @@ export interface SolicitacaoRepository {
   ): Promise<SolicitacaoResumoExport[]>;
   transicionar(params: TransicionarParams): Promise<unknown | null>;
   buscarLimiteDispensa(): Promise<number>;
-  adicionarItem(solicitacaoId: string, item: { descricao: string; quantidade: number; valorUnitarioEstimado: number }): Promise<unknown>;
+  /**
+   * Salva título, justificativa e itens numa ÚNICA transação (tudo ou nada). Devolve null se a solicitação
+   * deixou de ser rascunho ou foi alterada desde a versão lida (concorrência).
+   */
+  atualizarRascunho(params: AtualizarRascunhoParams): Promise<unknown | null>;
+  adicionarItem(solicitacaoId: string, item: ItemPersistencia): Promise<unknown>;
   removerItem(solicitacaoId: string, itemId: string): Promise<void>;
   contarItens(solicitacaoId: string): Promise<number>;
   buscarItemDaSolicitacao(solicitacaoId: string, itemId: string): Promise<{ id: string } | null>;
@@ -372,6 +393,29 @@ export function criarSolicitacaoRepository(prisma: PrismaClient, relogio: Relogi
           cotacaoSelecionada: cotacoes[0] ?? null,
         })),
       );
+    },
+
+    async atualizarRascunho({ id, titulo, justificativa, itens, atualizadoEmEsperado }) {
+      const agora = relogio();
+      try {
+        await prisma.$transaction(async (tx) => {
+          // Guarda de concorrência: só atualiza se ainda é rascunho e (se informado) na mesma versão.
+          const { count } = await tx.solicitacao.updateMany({
+            where: { id, etapaAtual: 'RASCUNHO', ...(atualizadoEmEsperado ? { atualizadoEm: atualizadoEmEsperado } : {}) },
+            data: { titulo, justificativa, atualizadoEm: agora },
+          });
+          if (count === 0) throw new ConcorrenciaDetectada();
+          // Itens: substitui o conjunto inteiro. Se qualquer passo falhar, a transação desfaz TUDO.
+          await tx.itemSolicitacao.deleteMany({ where: { solicitacaoId: id } });
+          if (itens.length > 0) {
+            await tx.itemSolicitacao.createMany({ data: itens.map((i) => ({ ...i, solicitacaoId: id })) });
+          }
+        });
+      } catch (err) {
+        if (err instanceof ConcorrenciaDetectada) return null;
+        throw err;
+      }
+      return prisma.solicitacao.findUnique({ where: { id }, include: INCLUDE_DETALHES });
     },
 
     async transicionar({ id, etapaEsperada, novaEtapa, usuarioId, motivoReprovacao, comentario }) {

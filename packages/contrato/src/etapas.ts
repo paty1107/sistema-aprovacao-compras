@@ -2,7 +2,7 @@
  * CONTRATO entre a API e o front-end: as etapas e os rótulos exibidos ao usuário.
  *
  * Este é o ÚNICO lugar onde os nomes das etapas são escritos. A API (PDF, Excel) e o front (lista,
- * detalhe, filtros) importam este arquivo; o front o enxerga pelo alias `@contrato/*`.
+ * detalhe, filtros) importam o pacote `@flowdesk/contrato`.
  * Regra: sem dependências (nem Prisma, nem Express, nem React), para poder ser usado dos dois lados.
  */
 export const ETAPAS = [

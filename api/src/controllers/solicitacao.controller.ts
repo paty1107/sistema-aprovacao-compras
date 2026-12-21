@@ -1,24 +1,13 @@
 import type { NextFunction, Request, Response } from 'express';
 import { z } from 'zod';
 import type { FiltrosListagem } from '../repositories/solicitacao.repository.js';
-import { ETAPAS } from '../contrato/etapas.js';
+import { ETAPAS, edicaoSchema, itemSchema, rascunhoSchema } from '@flowdesk/contrato';
 import type { SolicitacaoService } from '../services/solicitacao.service.js';
 
 
 const etapaEnum = z.enum(ETAPAS);
 
-const itemSchema = z.object({
-  descricao: z.string().min(1, 'Descrição obrigatória'),
-  quantidade: z.int().positive('Quantidade deve ser positiva'),
-  valorUnitarioEstimado: z.number().positive('Valor deve ser positivo'),
-});
-
-const criarSchema = z.object({
-  titulo: z.string().min(3, 'Título deve ter ao menos 3 caracteres'),
-  justificativa: z.string().min(10, 'Justificativa deve ter ao menos 10 caracteres'),
-  itens: z.array(itemSchema).min(1, 'Informe ao menos um item'),
-});
-
+// As regras e mensagens de validação vêm do pacote compartilhado com o front: a mesma definição dos dois lados.
 const transicaoSchema = z.object({
   acao: z.enum([
     'SUBMETER', 'CANCELAR', 'DEVOLVER',
@@ -54,9 +43,19 @@ export function criarSolicitacaoController(service: SolicitacaoService) {
   return {
     async criar(req: Request, res: Response, next: NextFunction): Promise<void> {
       try {
-        const dados = criarSchema.parse(req.body);
+        const dados = rascunhoSchema.parse(req.body);
         const sol = await service.criar(dados, req.usuario!);
         res.status(201).json(sol);
+      } catch (err) {
+        next(err);
+      }
+    },
+
+    async atualizar(req: Request, res: Response, next: NextFunction): Promise<void> {
+      try {
+        const id = req.params['id'] as string;
+        const dados = edicaoSchema.parse(req.body);
+        res.json(await service.atualizar(id, dados, req.usuario!));
       } catch (err) {
         next(err);
       }

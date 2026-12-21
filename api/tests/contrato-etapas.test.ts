@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ETAPAS, ETAPAS_FINAIS, ROTULO_ETAPA, ehEtapa } from '../src/contrato/etapas.js';
+import { ETAPAS, ETAPAS_FINAIS, ROTULO_ETAPA, ehEtapa } from '@flowdesk/contrato';
 import { Etapa } from '../src/generated/prisma/enums.js';
 
 describe('contrato de etapas (fonte única de rótulos, compartilhada com o front)', () => {

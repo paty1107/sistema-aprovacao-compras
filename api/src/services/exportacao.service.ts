@@ -1,4 +1,4 @@
-import { ETAPAS_FINAIS, ROTULO_ETAPA } from '../contrato/etapas.js';
+import { ETAPAS_FINAIS, ROTULO_ETAPA } from '@flowdesk/contrato';
 import PDFDocument from 'pdfkit';
 import ExcelJS from 'exceljs';
 import type { Etapa } from '../generated/prisma/enums.js';
