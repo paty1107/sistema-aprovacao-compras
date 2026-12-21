@@ -7,7 +7,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import type { AnexoDetalhe } from '@/lib/api/tipos';
-import { ANEXO_AVISO } from '@/lib/formulario';
+import { MENSAGENS_ANEXO } from '@/lib/formulario';
 import { formatarTamanho } from '@/lib/formatacao';
 import { cn } from '@/lib/utils';
 
@@ -94,7 +94,7 @@ export function AnexosFormulario({ anexos, solicitacaoId, fila, enviando, rejeit
           aria-label="Selecionar arquivos para anexar"
           onChange={(e) => escolher(e.target.files)}
         />
-        <p className="text-xs text-muted-foreground">{ANEXO_AVISO}</p>
+        <p className="text-xs text-muted-foreground">{MENSAGENS_ANEXO.aviso}</p>
         {!solicitacaoId && <p className="text-xs text-muted-foreground">Os arquivos escolhidos são enviados quando você salvar o rascunho.</p>}
       </div>
 

@@ -1,11 +1,10 @@
 import { NextResponse } from 'next/server';
+import { ANEXO_TAMANHO_MAXIMO, MENSAGENS_ANEXO } from '@flowdesk/contrato';
 import { criarClienteApi } from '@/lib/api/cliente';
 import { REGEX_UUID, respostaDeErro, respostaDoErro, tokenDaRequisicao } from '@/lib/api/rotas';
 import { URL_API } from '@/lib/api/servidor-config';
 import { origemConfiavel } from '@/lib/origem';
 
-/** Mesmo limite da API (5 MB). Aqui só poupa repassar um arquivo enorme; a validação real é da API. */
-const TAMANHO_MAXIMO = 5 * 1024 * 1024;
 
 /** Envia um anexo (campo "arquivo" do multipart) para a API, que confere tipo (pelo conteúdo), tamanho e permissão. */
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -19,7 +18,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const entrada = await request.formData().catch(() => null);
   const arquivo = entrada?.get('arquivo');
   if (!(arquivo instanceof File)) return respostaDeErro(422, 'Nenhum arquivo enviado.', 'ARQUIVO_AUSENTE');
-  if (arquivo.size > TAMANHO_MAXIMO) return respostaDeErro(422, 'Arquivo excede o tamanho máximo de 5 MB.', 'TAMANHO_MAXIMO_EXCEDIDO');
+  if (arquivo.size > ANEXO_TAMANHO_MAXIMO) return respostaDeErro(422, MENSAGENS_ANEXO.tamanhoExcedido, 'TAMANHO_MAXIMO_EXCEDIDO');
 
   const saida = new FormData();
   saida.append('arquivo', arquivo, arquivo.name);

@@ -68,6 +68,24 @@ export function formatarCentavos(centavos: bigint): string {
   return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(centavos) / 100);
 }
 
+/**
+ * Linha "em branco": nada digitado (a quantidade padrão "1" não conta). Ao salvar, essas linhas são ignoradas;
+ * no envio elas não contam como item (é preciso ao menos um item válido).
+ */
+export function itemEmBranco(item: ItemForm): boolean {
+  const q = item.quantidade.trim();
+  return item.descricao.trim() === '' && item.valor.trim() === '' && (q === '' || q === '1');
+}
+
+export function itensPreenchidos(itens: ItemForm[]): ItemForm[] {
+  return itens.filter((i) => !itemEmBranco(i));
+}
+
+/** Os dados como serão salvos: sem as linhas em branco. */
+export function dadosParaSalvar(dados: DadosForm): DadosForm {
+  return { ...dados, itens: itensPreenchidos(dados.itens) };
+}
+
 export function dadosIniciais(sol?: Pick<SolicitacaoDetalhe, 'titulo' | 'justificativa' | 'itens'>): DadosForm {
   if (!sol) return { titulo: '', justificativa: '', itens: [itemVazio()] };
   return {
@@ -85,7 +103,7 @@ export function paraPayload(dados: DadosForm) {
   return {
     titulo: dados.titulo,
     justificativa: dados.justificativa,
-    itens: dados.itens.map((i) => {
+    itens: itensPreenchidos(dados.itens).map((i) => {
       const centavos = digitadoParaCentavos(i.valor);
       return {
         descricao: i.descricao,
@@ -125,7 +143,7 @@ export function validar(dados: DadosForm, modo: ModoValidacao): ErrosForm {
   if (resultado.success) return { itensCampos: {} };
   return errosDeDetalhes(
     resultado.error.issues.map((i) => ({ campo: i.path.map(String).join('.'), mensagem: i.message })),
-    dados,
+    dadosParaSalvar(dados), // os índices do schema valem para a lista SEM as linhas em branco
   );
 }
 
@@ -160,17 +178,5 @@ export function assinatura(dados: DadosForm): string {
   return JSON.stringify([dados.titulo, dados.justificativa, dados.itens.map((i) => [i.descricao, i.quantidade, i.valor])]);
 }
 
-// --- anexos (aviso ANTES do envio; a validação real é da API) ---------------------------------------------
-export const ANEXO_TAMANHO_MAXIMO = 5 * 1024 * 1024;
-export const ANEXO_QUANTIDADE_MAXIMA = 10;
-export const ANEXO_AVISO = 'PDF, PNG, JPG ou XLSX, de até 5 MB cada (máximo de 10 arquivos).';
-const EXTENSOES = ['pdf', 'png', 'jpg', 'jpeg', 'xlsx'];
-
-/** Devolve o motivo de o arquivo provavelmente ser recusado, ou null. Só avisa cedo: a API confere pelo conteúdo. */
-export function problemaDoArquivo(arquivo: { name: string; size: number }): string | null {
-  const ext = arquivo.name.includes('.') ? arquivo.name.split('.').pop()!.toLowerCase() : '';
-  if (!EXTENSOES.includes(ext)) return 'Tipo não permitido. Use PDF, PNG, JPG ou XLSX.';
-  if (arquivo.size > ANEXO_TAMANHO_MAXIMO) return 'Arquivo maior que 5 MB.';
-  if (arquivo.size === 0) return 'O arquivo está vazio.';
-  return null;
-}
+// --- anexos: limites e textos vêm do pacote @flowdesk/contrato (os mesmos da API) ---------------------------
+export { ANEXO_QUANTIDADE_MAXIMA, MENSAGENS_ANEXO, problemaDoAnexo } from '@flowdesk/contrato';

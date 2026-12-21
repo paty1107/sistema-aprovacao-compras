@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MENSAGENS } from '@flowdesk/contrato';
+import { MENSAGENS, MENSAGENS_ANEXO } from '@flowdesk/contrato';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import Link from 'next/link';
 import type { SolicitacaoDetalhe } from '@/lib/api/tipos';
@@ -146,8 +146,9 @@ describe('formulário: validação e acessibilidade', () => {
     expect(titulo).toHaveAttribute('aria-invalid', 'true');
     expect(titulo).toHaveAccessibleDescription(new RegExp(MENSAGENS.tituloObrigatorio));
     expect(campo(/^Justificativa/)).toHaveAccessibleDescription(new RegExp(MENSAGENS.justificativaObrigatoria));
-    expect(campo('Descrição')).toHaveAccessibleDescription(MENSAGENS.descricaoObrigatoria);
-    expect(campo(/Valor unitário/)).toHaveAccessibleDescription(MENSAGENS.valorInvalido);
+    // a linha de item em branco é ignorada ao salvar rascunho: não gera erro
+    expect(campo('Descrição')).not.toHaveAttribute('aria-invalid');
+    expect(campo(/Valor unitário/)).not.toHaveAttribute('aria-invalid');
     expect(titulo).toHaveFocus();
     expect(fetchMock).not.toHaveBeenCalled();
   });
@@ -156,6 +157,7 @@ describe('formulário: validação e acessibilidade', () => {
     render(<FormularioSolicitacao />);
     await userEvent.type(campo(/^Título/), 'Notebooks do time');
     await userEvent.type(campo(/^Justificativa/), 'Renovar o parque de equipamentos');
+    await userEvent.type(campo(/Valor unitário/), '10,00'); // linha parcial (sem descrição): não é "em branco"
     await userEvent.click(salvarRascunho());
     expect(campo('Descrição')).toHaveFocus();
   });
@@ -187,6 +189,81 @@ describe('formulário: validação e acessibilidade', () => {
     fetchMock.mockReturnValue(resposta(200, { id: ID, atualizadoEm: VERSAO }));
     await userEvent.click(salvarRascunho());
     await waitFor(() => expect(push).toHaveBeenCalled());
+  });
+});
+
+describe('ajustes: valor, linha em branco e texto de anexo', () => {
+  it('valor zero e valor vazio mostram mensagens diferentes (e diferentes de formato inválido)', async () => {
+    render(<FormularioSolicitacao />);
+    await userEvent.type(campo(/^Título/), 'Notebooks do time');
+    await userEvent.type(campo(/^Justificativa/), 'Renovar o parque de equipamentos');
+    await userEvent.type(campo('Descrição'), 'Notebook');
+    await userEvent.click(salvarRascunho());
+    expect(campo(/Valor unitário/)).toHaveAccessibleDescription('Informe o valor unitário.');
+    await userEvent.type(campo(/Valor unitário/), '0,00');
+    await userEvent.click(salvarRascunho());
+    expect(campo(/Valor unitário/)).toHaveAccessibleDescription('O valor deve ser maior que zero.');
+    await userEvent.clear(campo(/Valor unitário/));
+    await userEvent.type(campo(/Valor unitário/), '1,999');
+    await userEvent.click(salvarRascunho());
+    expect(campo(/Valor unitário/)).toHaveAccessibleDescription(MENSAGENS.valorInvalido);
+  });
+
+  it('salvar rascunho com a linha inicial em branco funciona e NÃO envia a linha vazia', async () => {
+    fetchMock.mockReturnValue(resposta(201, { id: ID, atualizadoEm: VERSAO }));
+    render(<FormularioSolicitacao />);
+    await userEvent.type(campo(/^Título/), 'Rascunho só com título');
+    await userEvent.type(campo(/^Justificativa/), 'Ainda vou incluir os itens depois');
+    await userEvent.click(salvarRascunho());
+    await waitFor(() => expect(push).toHaveBeenCalledWith(`/solicitacoes/${ID}?aviso=criada`));
+    expect(chamadas()[0]!.corpo).toMatchObject({ itens: [] });
+  });
+
+  it('linhas em branco entre itens preenchidos são ignoradas ao salvar', async () => {
+    fetchMock.mockReturnValue(resposta(201, { id: ID, atualizadoEm: VERSAO }));
+    render(<FormularioSolicitacao />);
+    await preencherNova();
+    await userEvent.click(screen.getByRole('button', { name: 'Adicionar item' })); // segunda linha, em branco
+    await userEvent.click(salvarRascunho());
+    await waitFor(() => expect(push).toHaveBeenCalled());
+    expect((chamadas()[0]!.corpo as { itens: unknown[] }).itens).toHaveLength(1);
+  });
+
+  it('enviar para aprovação só com linhas em branco: continua exigindo um item válido', async () => {
+    render(<FormularioSolicitacao />);
+    await userEvent.type(campo(/^Título/), 'Notebooks do time');
+    await userEvent.type(campo(/^Justificativa/), 'Renovar o parque de equipamentos');
+    await userEvent.click(salvarEnviar());
+    expect(screen.getByText(MENSAGENS.semItens)).toBeInTheDocument();
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('erros da API apontam a linha certa mesmo com linha em branco antes', async () => {
+    fetchMock.mockReturnValue(resposta(422, { mensagem: 'Dados inválidos', codigo: 'VALIDACAO', detalhes: [{ campo: 'itens.0.quantidade', mensagem: 'Recusada pela API' }] }));
+    render(<FormularioSolicitacao />);
+    await userEvent.type(campo(/^Título/), 'Notebooks do time');
+    await userEvent.type(campo(/^Justificativa/), 'Renovar o parque de equipamentos');
+    await userEvent.click(screen.getByRole('button', { name: 'Adicionar item' }));
+    const descricoes = screen.getAllByRole('textbox', { name: 'Descrição' }); // [0] em branco, [1] preenchida
+    await userEvent.type(descricoes[1]!, 'Mouse');
+    await userEvent.type(screen.getAllByRole('textbox', { name: /Valor unitário/ })[1]!, '10,00');
+    await userEvent.click(salvarRascunho());
+    expect(await screen.findByText('Recusada pela API')).toBeInTheDocument();
+    expect(screen.getAllByRole('textbox', { name: 'Quantidade' })[1]).toHaveAccessibleDescription('Recusada pela API');
+  });
+
+  it('a mensagem de tipo de anexo é a mesma no aviso do front e na resposta da API', async () => {
+    fetchMock.mockReturnValue(resposta(422, { mensagem: MENSAGENS_ANEXO.tipoNaoPermitido, codigo: 'TIPO_ARQUIVO_NAO_PERMITIDO' }));
+    render(<FormularioSolicitacao inicial={inicial()} />);
+    const area = screen.getByTestId('area-anexos');
+    fireEvent.drop(area, { dataTransfer: { files: [new File(['x'], 'virus.exe')] } });
+    const antes = await screen.findByRole('list', { name: 'Arquivos não enviados' });
+    const textoFront = antes.textContent;
+    fireEvent.drop(area, { dataTransfer: { files: [new File(['x'], 'falso.pdf')] } });
+    await waitFor(() => expect(screen.getByText(/falso\.pdf/)).toBeInTheDocument());
+    expect(textoFront).toContain(MENSAGENS_ANEXO.tipoNaoPermitido);
+    expect(screen.getByText(/falso\.pdf/).parentElement).toHaveTextContent(MENSAGENS_ANEXO.tipoNaoPermitido);
   });
 });
 
@@ -451,11 +528,11 @@ describe('formulário: anexos', () => {
     const area = screen.getByTestId('area-anexos');
     fireEvent.drop(area, { dataTransfer: { files: [arquivo('virus.exe'), arquivo('enorme.pdf', 5 * 1024 * 1024 + 1)] } });
     const lista = await screen.findByRole('list', { name: 'Arquivos não enviados' });
-    expect(within(lista).getByText(/Tipo não permitido/)).toBeInTheDocument();
-    expect(within(lista).getByText(/maior que 5 MB/)).toBeInTheDocument();
+    expect(within(lista).getByText(new RegExp(MENSAGENS_ANEXO.tipoNaoPermitido))).toBeInTheDocument();
+    expect(within(lista).getByText(new RegExp(MENSAGENS_ANEXO.tamanhoExcedido))).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole('button', { name: 'Dispensar aviso sobre virus.exe' }));
-    expect(screen.queryByText(/Tipo não permitido/)).not.toBeInTheDocument();
+    expect(screen.queryByText(new RegExp(MENSAGENS_ANEXO.tipoNaoPermitido))).not.toBeInTheDocument();
   });
 
   it('a API recusa (validação real): a mensagem dela aparece no aviso do arquivo', async () => {
@@ -471,7 +548,7 @@ describe('formulário: anexos', () => {
     const muitos = Array.from({ length: 10 }, (_, i) => ({ id: `a${i}`, nomeOriginal: `f${i}.pdf`, mimeType: 'application/pdf', tamanhoBytes: 1, criadoEm: VERSAO }));
     render(<FormularioSolicitacao inicial={inicial({ anexos: muitos })} />);
     await userEvent.upload(seletor(), arquivo('onze.pdf'));
-    expect(await screen.findByText(/Limite de 10 anexos/)).toBeInTheDocument();
+    expect(await screen.findByText(new RegExp(MENSAGENS_ANEXO.limiteAtingido))).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

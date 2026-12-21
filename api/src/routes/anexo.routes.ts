@@ -1,15 +1,15 @@
 import { Router } from 'express';
 import multer, { MulterError } from 'multer';
+import { ANEXO_TAMANHO_MAXIMO, MENSAGENS_ANEXO } from '@flowdesk/contrato';
 import { AppError } from '../errors/app-error.js';
 import { autenticar } from '../middlewares/autenticar.js';
 import type { AnexoService } from '../services/anexo.service.js';
 import { criarAnexoController } from '../controllers/anexo.controller.js';
 
-const TAMANHO_MAXIMO = 5 * 1024 * 1024; // 5 MB — coincide com a validação do service
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: TAMANHO_MAXIMO, files: 1 },
+  limits: { fileSize: ANEXO_TAMANHO_MAXIMO, files: 1 },
 });
 
 import type { NextFunction, Request, Response } from 'express';
@@ -21,7 +21,7 @@ function comUpload(campo: string) {
     single(req, res, (err) => {
       if (err instanceof MulterError) {
         if (err.code === 'LIMIT_FILE_SIZE') {
-          return next(new AppError(422, 'Arquivo excede o tamanho máximo de 5 MB.', 'TAMANHO_MAXIMO_EXCEDIDO'));
+          return next(new AppError(422, MENSAGENS_ANEXO.tamanhoExcedido, 'TAMANHO_MAXIMO_EXCEDIDO'));
         }
         return next(new AppError(422, 'Erro no processamento do upload.', 'UPLOAD_INVALIDO'));
       }
