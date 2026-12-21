@@ -51,6 +51,7 @@ function dependenciasPadrao(): Dependencias {
       listar: async () => [],
       criar: async () => ({}),
       atualizar: async () => ({}),
+      remover: async () => undefined,
       selecionar: async () => ({}),
     },
     painelService: {

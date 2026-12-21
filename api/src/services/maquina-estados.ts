@@ -34,6 +34,22 @@ export interface SaidaTransicao {
   comentario?: string;
 }
 
+/**
+ * Pré-condição não atendida: a pessoa TEM direito à ação (perfil e etapa certos), mas falta algo para executá-la.
+ * Além da mensagem de erro (422), carrega o `motivo` em linguagem de tela, que a API informa em `acoesIndisponiveis`
+ * para o front mostrar o botão desabilitado com a explicação, em vez de escondê-lo.
+ */
+export class PreCondicaoNaoAtendida extends AppError {
+  constructor(
+    mensagem: string,
+    codigo: string,
+    public readonly motivo: string,
+  ) {
+    super(422, mensagem, codigo);
+    this.name = 'PreCondicaoNaoAtendida';
+  }
+}
+
 const ETAPAS_TERMINAIS: Etapa[] = ['CONCLUIDA', 'REPROVADA', 'CANCELADA'];
 
 function proibido(): AppError {
@@ -56,7 +72,7 @@ export function resolverTransicao(entrada: EntradaTransicao): SaidaTransicao {
       if (etapaAtual !== 'RASCUNHO') throw invalida('APROVACAO_GESTOR');
       if (usuario.perfil !== 'SOLICITANTE' || usuario.id !== solicitacao.solicitanteId) throw proibido();
       if (solicitacao.totalItens === 0)
-        throw new AppError(422, 'A solicitação deve ter ao menos um item', 'SEM_ITENS');
+        throw new PreCondicaoNaoAtendida('A solicitação deve ter ao menos um item', 'SEM_ITENS', 'Adicione ao menos um item para enviar.');
       return { novaEtapa: 'APROVACAO_GESTOR' };
     }
 
@@ -96,7 +112,7 @@ export function resolverTransicao(entrada: EntradaTransicao): SaidaTransicao {
       if (etapaAtual !== 'COTACAO') throw invalida('APROVACAO_FINANCEIRA');
       if (usuario.perfil !== 'COMPRAS') throw proibido();
       if (solicitacao.cotacaoSelecionadaValor === null)
-        throw new AppError(422, 'Nenhuma cotação selecionada', 'SEM_COTACAO_SELECIONADA');
+        throw new PreCondicaoNaoAtendida('Nenhuma cotação selecionada', 'SEM_COTACAO_SELECIONADA', 'Selecione uma cotação para continuar.');
       const novaEtapa: Etapa =
         solicitacao.cotacaoSelecionadaValor <= limiteDispensa ? 'CONCLUIDA' : 'APROVACAO_FINANCEIRA';
       return { novaEtapa };
@@ -131,18 +147,29 @@ const ORDEM_ACOES: AcaoTransicao[] = [
   'AVANCAR_COTACAO', 'APROVAR_FINANCEIRO', 'REPROVAR_FINANCEIRO', 'CANCELAR',
 ];
 
-export type AcaoPermitida = AcaoTransicao | 'EDITAR';
+/** Ações da tela que não são transições de etapa: editar o rascunho e gerenciar cotações. */
+export type AcaoPermitida = AcaoTransicao | 'EDITAR' | 'GERENCIAR_COTACOES';
+
+export interface AcaoIndisponivel {
+  acao: AcaoTransicao;
+  /** Por que não dá para executar agora, em linguagem de tela (ex.: "Selecione uma cotação para continuar."). */
+  motivo: string;
+}
 
 export interface AcoesDoUsuario {
-  /** Ações que o usuário pode executar agora (e só elas). Inclui 'EDITAR' (dono, em rascunho). */
+  /** Ações que o usuário pode executar agora (e só elas). Inclui 'EDITAR' (dono, em rascunho) e 'GERENCIAR_COTACOES' (COMPRAS, em cotação). */
   acoesPermitidas: AcaoPermitida[];
   /** Para onde cada ação transicional leva (ex.: AVANCAR_COTACAO → CONCLUIDA ou APROVACAO_FINANCEIRA). */
   destinoDasAcoes: Partial<Record<AcaoTransicao, Etapa>>;
+  /** Ações a que o usuário tem direito, mas que falham por pré-condição (ex.: avançar sem cotação selecionada). */
+  acoesIndisponiveis: AcaoIndisponivel[];
 }
 
 /**
- * Ações permitidas ao usuário, calculadas pela MESMA função que executa as transições (`resolverTransicao`):
- * uma ação é permitida se a transição não seria recusada por perfil, etapa ou pré-condição.
+ * Ações do usuário, calculadas pela MESMA função que executa as transições (`resolverTransicao`), em três grupos:
+ *  - permitida: a transição seria aceita;
+ *  - indisponível: o usuário tem direito, mas falta uma pré-condição (`PreCondicaoNaoAtendida`) — vem com o motivo;
+ *  - nenhuma das duas: perfil, etapa ou regra de negócio não permitem (o botão nem aparece).
  * Motivo e comentário entram como preenchidos, pois são só validação de entrada (o diálogo do front os exige).
  * Assim não existe uma segunda cópia das regras para ficar desatualizada.
  */
@@ -151,6 +178,7 @@ export function calcularAcoesPermitidas(
 ): AcoesDoUsuario {
   const acoesPermitidas: AcaoPermitida[] = [];
   const destinoDasAcoes: Partial<Record<AcaoTransicao, Etapa>> = {};
+  const acoesIndisponiveis: AcaoIndisponivel[] = [];
 
   for (const acao of ORDEM_ACOES) {
     try {
@@ -158,13 +186,16 @@ export function calcularAcoesPermitidas(
       acoesPermitidas.push(acao);
       destinoDasAcoes[acao] = saida.novaEtapa;
     } catch (erro) {
-      if (!(erro instanceof AppError)) throw erro; // só recusas de negócio significam "não permitido"
+      if (erro instanceof PreCondicaoNaoAtendida) acoesIndisponiveis.push({ acao, motivo: erro.motivo });
+      else if (!(erro instanceof AppError)) throw erro; // só recusas de negócio significam "não permitido"
     }
   }
 
-  // Editar não é uma transição: só o dono, e só enquanto é rascunho (mesma regra de adicionar/remover itens).
   const { solicitacao, usuario } = entrada;
+  // Editar não é uma transição: só o dono, e só enquanto é rascunho (mesma regra de adicionar/remover itens).
   if (solicitacao.etapaAtual === 'RASCUNHO' && usuario.id === solicitacao.solicitanteId) acoesPermitidas.unshift('EDITAR');
+  // Cotações: só COMPRAS, só na etapa COTACAO (mesma regra do CotacaoService).
+  if (solicitacao.etapaAtual === 'COTACAO' && usuario.perfil === 'COMPRAS') acoesPermitidas.unshift('GERENCIAR_COTACOES');
 
-  return { acoesPermitidas, destinoDasAcoes };
+  return { acoesPermitidas, destinoDasAcoes, acoesIndisponiveis };
 }

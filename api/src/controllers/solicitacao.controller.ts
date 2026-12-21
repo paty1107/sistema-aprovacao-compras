@@ -1,7 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
 import { z } from 'zod';
 import type { FiltrosListagem } from '../repositories/solicitacao.repository.js';
-import { ETAPAS, edicaoSchema, itemSchema, rascunhoSchema } from '@flowdesk/contrato';
+import { ETAPAS, edicaoSchema, itemSchema, rascunhoSchema, versaoCotacoesSchema } from '@flowdesk/contrato';
 import type { SolicitacaoService } from '../services/solicitacao.service.js';
 
 
@@ -16,6 +16,7 @@ const transicaoSchema = z.object({
   ]),
   motivo: z.string().optional(),
   comentario: z.string().optional(),
+  versaoCotacoes: versaoCotacoesSchema.optional(),
 });
 
 export const filtrosQuerySchema = z.object({
