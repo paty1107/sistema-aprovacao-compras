@@ -38,6 +38,7 @@ jobs:
           JWT_SECRET: ci-secret-para-testes-minimo-16-chars
           JWT_EXPIRES_IN: 1h
 
+  # Roda em pull request e também em push na main (o gatilho `on` acima vale para os dois jobs).
   e2e:
     name: E2E (Playwright)
     needs: verificar
@@ -71,13 +72,19 @@ jobs:
         env:
           CI: true
           E2E_DATABASE_URL: postgresql://flowdesk:flowdesk@localhost:5432/flowdesk_e2e?schema=public
-      # Só quando algo falha: relatório HTML e, por teste, trace (passo a passo navegável), prints e vídeo.
+      # Teste que só passou na retentativa (instável) NÃO fica escondido: vira aviso na tela do job e no resumo.
+      - name: Avisar testes instáveis (passaram só na retentativa)
+        id: instaveis
+        if: always()
+        run: node e2e/scripts/resumo-instaveis.mjs e2e/resultado.json
+      # Quando algo falha ou ficou instável: relatório HTML e, por teste, trace (passo a passo navegável), prints e vídeo.
       - name: Guardar relatório, traces, prints e vídeos
-        if: failure()
+        if: failure() || steps.instaveis.outputs.instaveis == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: e2e-falhas
           path: |
             e2e/playwright-report/
             e2e/test-results/
+            e2e/resultado.json
           retention-days: 7
