@@ -68,8 +68,8 @@ describe('botões vêm só de acoesPermitidas (decisão do back-end)', () => {
     expect(nomesDosBotoes()).toEqual(['Encaminhar ao financeiro']);
     unmount();
     renderizar(['AVANCAR_COTACAO'], { AVANCAR_COTACAO: 'CONCLUIDA' });
-    expect(nomesDosBotoes()).toEqual(['Concluir']);
-    expect(configDaAcao('AVANCAR_COTACAO', 'CONCLUIDA').rotulo).toBe('Concluir');
+    expect(nomesDosBotoes()).toEqual(['Concluir (dispensa de aprovação financeira)']);
+    expect(configDaAcao('AVANCAR_COTACAO', 'CONCLUIDA').rotulo).toBe('Concluir (dispensa de aprovação financeira)');
   });
 
   it('a barra de ações é fixa no rodapé no celular e volta ao fluxo no desktop', () => {

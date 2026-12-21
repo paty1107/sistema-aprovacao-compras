@@ -33,6 +33,8 @@ export interface SolicitacaoListagem {
   valorEstimado: number;
   /** Valor da cotação selecionada; null enquanto não houver. */
   valorCotado: number | null;
+  /** Contagem de itens e cotações registradas. */
+  _count: { itens: number; cotacoes: number };
 }
 
 export interface PaginaSolicitacoes {
@@ -48,6 +50,7 @@ export interface DepartamentoResumo {
 /** Ações que o BACK-END autoriza para o usuário logado em cada solicitação (o front só mostra estas). */
 export type AcaoPermitida =
   | 'EDITAR'
+  | 'GERENCIAR_COTACOES'
   | 'SUBMETER'
   | 'APROVAR_GESTOR'
   | 'DEVOLVER'
@@ -57,7 +60,13 @@ export type AcaoPermitida =
   | 'REPROVAR_FINANCEIRO'
   | 'CANCELAR';
 
-export type AcaoTransicao = Exclude<AcaoPermitida, 'EDITAR'>;
+export type AcaoTransicao = Exclude<AcaoPermitida, 'EDITAR' | 'GERENCIAR_COTACOES'>;
+
+/** Ação a que o usuário tem direito, mas que falha por uma pré-condição; `motivo` é o texto para a tela. */
+export interface AcaoIndisponivel {
+  acao: AcaoTransicao;
+  motivo: string;
+}
 
 export interface ItemDetalhe {
   id: string;
@@ -115,4 +124,10 @@ export interface SolicitacaoDetalhe {
   acoesPermitidas: AcaoPermitida[];
   /** Para onde cada ação leva (ex.: AVANCAR_COTACAO → CONCLUIDA ou APROVACAO_FINANCEIRA). */
   destinoDasAcoes: Partial<Record<AcaoTransicao, Etapa>>;
+  /** Ações que o usuário poderia fazer, mas falta uma pré-condição (a tela mostra o botão desabilitado com o motivo). */
+  acoesIndisponiveis: AcaoIndisponivel[];
+  /** Sobe a cada alteração das cotações; o front devolve a que leu (se mudou, a API responde 409). */
+  versaoCotacoes: number;
+  /** Limite (R$) até o qual a cotação selecionada dispensa a aprovação do financeiro. */
+  limiteDispensa: number;
 }

@@ -13,8 +13,9 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { configDaAcao, ORDEM_EXIBICAO } from '@/lib/acoes';
-import type { AcaoPermitida, AcaoTransicao, SolicitacaoDetalhe } from '@/lib/api/tipos';
+import type { AcaoIndisponivel, AcaoPermitida, AcaoTransicao, SolicitacaoDetalhe } from '@/lib/api/tipos';
 import type { Etapa } from '@/lib/etapas';
+import { formatarMoeda } from '@/lib/formatacao';
 import { cn } from '@/lib/utils';
 
 interface Props {
@@ -22,6 +23,13 @@ interface Props {
   /** Lista que o BACK-END autorizou para este usuário. O componente não decide permissão nenhuma. */
   acoesPermitidas: AcaoPermitida[];
   destinoDasAcoes: Partial<Record<AcaoTransicao, Etapa>>;
+  /**
+   * Ações a que o usuário tem direito mas que falham por uma pré-condição. Aparecem DESABILITADAS, com o motivo
+   * escrito logo abaixo (e ligado ao botão por aria-describedby), em vez de sumirem sem explicação.
+   */
+  acoesIndisponiveis?: AcaoIndisponivel[];
+  /** Dados da confirmação de AVANCAR_COTACAO: o que o usuário está prestes a confirmar. */
+  avanco?: { versaoCotacoes: number; valorSelecionado: string | null; limiteDispensa: number };
   /** Recebe o detalhe atualizado devolvido pela própria transição (a tela se atualiza sem esperar nova busca). */
   aoAtualizar?: (detalhe: SolicitacaoDetalhe) => void;
 }
@@ -34,7 +42,7 @@ function pareceDetalhe(valor: unknown): valor is SolicitacaoDetalhe {
 
 const TEXTO_MAXIMO = 1000;
 
-export function PainelAcoes({ solicitacaoId, acoesPermitidas, destinoDasAcoes, aoAtualizar }: Props) {
+export function PainelAcoes({ solicitacaoId, acoesPermitidas, destinoDasAcoes, acoesIndisponiveis = [], avanco, aoAtualizar }: Props) {
   const router = useRouter();
   const idCampo = useId();
   const [acaoAberta, setAcaoAberta] = useState<AcaoTransicao | null>(null);
@@ -48,7 +56,9 @@ export function PainelAcoes({ solicitacaoId, acoesPermitidas, destinoDasAcoes, a
   const travado = useRef(false);
   const fecharAviso = useCallback(() => setAviso(null), []);
 
-  const transicoes = ORDEM_EXIBICAO.filter((a) => acoesPermitidas.includes(a));
+  const motivos = new Map(acoesIndisponiveis.map((i) => [i.acao, i.motivo]));
+  // Permitidas e indisponíveis na mesma ordem de exibição (a indisponível ocupa o lugar do botão que apareceria).
+  const transicoes = ORDEM_EXIBICAO.filter((a) => acoesPermitidas.includes(a) || motivos.has(a));
   const podeEditar = acoesPermitidas.includes('EDITAR');
   const configAberta = acaoAberta ? configDaAcao(acaoAberta, destinoDasAcoes[acaoAberta]) : null;
 
@@ -76,7 +86,12 @@ export function PainelAcoes({ solicitacaoId, acoesPermitidas, destinoDasAcoes, a
       const resposta = await fetch(`/api/solicitacoes/${solicitacaoId}/transicao`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ acao, ...(config.campo && textoInformado ? { [config.campo]: textoInformado } : {}) }),
+        body: JSON.stringify({
+          acao,
+          ...(config.campo && textoInformado ? { [config.campo]: textoInformado } : {}),
+          // O avanço da cotação vale só para a versão que a pessoa viu na confirmação (outra alteração → 409).
+          ...(acao === 'AVANCAR_COTACAO' && avanco ? { versaoCotacoes: avanco.versaoCotacoes } : {}),
+        }),
       });
 
       if (resposta.redirected || resposta.status === 401) {
@@ -156,6 +171,20 @@ export function PainelAcoes({ solicitacaoId, acoesPermitidas, destinoDasAcoes, a
             )}
             {transicoes.map((acao) => {
               const config = configDaAcao(acao, destinoDasAcoes[acao]);
+              const motivo = motivos.get(acao);
+              if (motivo !== undefined) {
+                const idMotivo = `${idCampo}-motivo-${acao}`;
+                return (
+                  <div key={acao} className="flex flex-col gap-1">
+                    <Button type="button" variant={config.variante} disabled aria-describedby={idMotivo}>
+                      {config.rotulo}
+                    </Button>
+                    <p id={idMotivo} className="text-xs text-muted-foreground lg:max-w-64">
+                      {motivo}
+                    </p>
+                  </div>
+                );
+              }
               return (
                 <Button key={acao} type="button" variant={config.variante} disabled={enviando} onClick={() => clicar(acao)}>
                   {emEnvio === acao && acaoAberta === null ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}
@@ -216,9 +245,30 @@ export function PainelAcoes({ solicitacaoId, acoesPermitidas, destinoDasAcoes, a
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{configAberta?.tituloDialogo}</AlertDialogTitle>
-            <AlertDialogDescription>
-              A solicitação ficará cancelada e não poderá ser reaberta. Essa ação fica registrada no histórico.
-            </AlertDialogDescription>
+            {acaoAberta === 'AVANCAR_COTACAO' ? (
+              <AlertDialogDescription asChild>
+                <div className="space-y-2">
+                  {avanco?.valorSelecionado != null && (
+                    <p>
+                      Cotação selecionada: <strong className="tabular-nums">{formatarMoeda(Number(avanco.valorSelecionado))}</strong>.
+                    </p>
+                  )}
+                  <p>
+                    Limite de dispensa da aprovação financeira: <strong className="tabular-nums">{formatarMoeda(avanco?.limiteDispensa ?? 0)}</strong>
+                    {' '}(valores até esse limite, inclusive, concluem sem passar pelo financeiro).
+                  </p>
+                  <p>
+                    {destinoDasAcoes.AVANCAR_COTACAO === 'CONCLUIDA'
+                      ? 'O valor está dentro do limite: a solicitação será concluída.'
+                      : 'O valor está acima do limite: a solicitação será encaminhada ao financeiro.'}
+                  </p>
+                </div>
+              </AlertDialogDescription>
+            ) : (
+              <AlertDialogDescription>
+                A solicitação ficará cancelada e não poderá ser reaberta. Essa ação fica registrada no histórico.
+              </AlertDialogDescription>
+            )}
           </AlertDialogHeader>
           {erroCampo && (
             <p role="alert" className="text-sm text-destructive">
@@ -227,9 +277,9 @@ export function PainelAcoes({ solicitacaoId, acoesPermitidas, destinoDasAcoes, a
           )}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={enviando}>Voltar</AlertDialogCancel>
-            <Button type="button" variant="destructive" disabled={enviando} onClick={() => acaoAberta && void executar(acaoAberta)}>
+            <Button type="button" variant={configAberta?.variante === 'destructive' || acaoAberta === 'CANCELAR' ? 'destructive' : 'default'} disabled={enviando} onClick={() => acaoAberta && void executar(acaoAberta)}>
               {enviando && <Loader2 className="animate-spin" aria-hidden="true" />}
-              {enviando ? 'Cancelando…' : configAberta?.textoConfirmar}
+              {enviando ? 'Enviando…' : configAberta?.textoConfirmar}
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>

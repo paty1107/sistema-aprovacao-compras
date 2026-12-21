@@ -1,6 +1,7 @@
-import { CircleCheck, Download, FileText } from 'lucide-react';
+import { Download, FileText } from 'lucide-react';
 import { BadgeEtapa } from '@/components/badge-etapa';
-import { Badge } from '@/components/ui/badge';
+import { GestaoCotacoes } from '@/components/detalhe/gestao-cotacoes';
+import { ListaCotacoes } from '@/components/detalhe/lista-cotacoes';
 import { Table, TableBody, TableCaption, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import type { SolicitacaoDetalhe } from '@/lib/api/tipos';
 import { ROTULO_ETAPA } from '@/lib/etapas';
@@ -129,49 +130,17 @@ export function textoSemCotacoes(sol: Pick<SolicitacaoDetalhe, 'etapaAtual' | 'h
   return 'Esta solicitação foi encerrada antes da etapa de cotação.';
 }
 
-export function Cotacoes({ sol }: { sol: SolicitacaoDetalhe }) {
+export function Cotacoes({ sol, aoAtualizar }: { sol: SolicitacaoDetalhe; aoAtualizar?: (detalhe: SolicitacaoDetalhe) => void }) {
+  // Só quem a API autorizou (COMPRAS, etapa COTAÇÃO) vê os botões; os demais veem a lista (com o comparativo), só leitura.
+  const gerencia = !!aoAtualizar && sol.acoesPermitidas.includes('GERENCIAR_COTACOES');
   return (
     <Secao id="sec-cotacoes" titulo="Cotações">
-      {sol.cotacoes.length === 0 ? (
+      {gerencia ? (
+        <GestaoCotacoes sol={sol} aoAtualizar={aoAtualizar} />
+      ) : sol.cotacoes.length === 0 ? (
         <p className="text-sm text-muted-foreground">{textoSemCotacoes(sol)}</p>
       ) : (
-        <ul className="space-y-3">
-          {sol.cotacoes.map((c) => (
-            <li
-              key={c.id}
-              className={c.selecionada ? 'rounded-md border-2 border-destaque bg-destaque/5 p-3' : 'rounded-md border p-3'}
-              aria-label={c.selecionada ? `${c.fornecedor} (cotação selecionada)` : undefined}
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="font-medium break-words">{c.fornecedor}</p>
-                {c.selecionada && (
-                  <Badge className="gap-1 bg-destaque text-destaque-foreground">
-                    <CircleCheck className="size-3" aria-hidden="true" />
-                    Selecionada
-                  </Badge>
-                )}
-              </div>
-              <dl className="mt-2 grid grid-cols-2 gap-3 text-sm">
-                <div>
-                  <dt className="text-xs text-muted-foreground">Valor total</dt>
-                  <dd className="font-semibold tabular-nums">{formatarMoeda(Number(c.valorTotal))}</dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-muted-foreground">Prazo de entrega</dt>
-                  <dd>
-                    {c.prazoEntregaDias} {c.prazoEntregaDias === 1 ? 'dia' : 'dias'}
-                  </dd>
-                </div>
-                {c.observacao && (
-                  <div className="col-span-2">
-                    <dt className="text-xs text-muted-foreground">Observação</dt>
-                    <dd className="break-words">{c.observacao}</dd>
-                  </div>
-                )}
-              </dl>
-            </li>
-          ))}
-        </ul>
+        <ListaCotacoes sol={sol} />
       )}
     </Secao>
   );

@@ -56,6 +56,7 @@ function detalhe(parcial: Partial<SolicitacaoDetalhe> = {}): SolicitacaoDetalhe 
       { id: 'h3', etapaOrigem: 'APROVACAO_GESTOR', etapaDestino: 'RASCUNHO', comentario: 'Falta a nota fiscal', criadoEm: '2026-06-03T15:00:00Z', usuario: { id: 'g1', nome: 'Bob Gestor' } },
     ],
     devolvida: false, acoesPermitidas: [], destinoDasAcoes: {},
+    acoesIndisponiveis: [], versaoCotacoes: 0, limiteDispensa: 5000,
     ...parcial,
   };
 }

@@ -22,7 +22,7 @@ import { ListaSolicitacoes } from '@/components/lista-solicitacoes';
 const linha = (n: number): SolicitacaoListagem => ({
   devolvida: false,
   id: `id-${n}`, numero: n, titulo: `Compra ${n}`, etapaAtual: 'COTACAO', criadoEm: '2026-06-01T15:00:00Z',
-  prazoEtapaAtual: null, solicitante: { id: 's', nome: 'Alice' }, departamento: { id: 'd', nome: 'TI' }, valorEstimado: 10, valorCotado: null,
+  prazoEtapaAtual: null, solicitante: { id: 's', nome: 'Alice' }, departamento: { id: 'd', nome: 'TI' }, valorEstimado: 10, valorCotado: null, _count: { itens: 1, cotacoes: 0 },
 });
 const pagina = (data: SolicitacaoListagem[], total = data.length, page = 1): PaginaSolicitacoes => ({
   data, meta: { page, pageSize: 20, total, totalPages: Math.max(1, Math.ceil(total / 20)) },

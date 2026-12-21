@@ -45,6 +45,7 @@ function detalhe(parcial: Partial<SolicitacaoDetalhe> = {}): SolicitacaoDetalhe 
     solicitante: { id: 's1', nome: 'Alice', email: 'a@x', perfil: 'SOLICITANTE' }, departamento: { id: 'd1', nome: 'TI' },
     itens: [{ id: 'i1', descricao: 'Cadeira', quantidade: 2, valorUnitarioEstimado: '500' }], cotacoes: [], anexos: [], historico: [],
     devolvida: false, acoesPermitidas: ['EDITAR', 'SUBMETER', 'CANCELAR'], destinoDasAcoes: {},
+    acoesIndisponiveis: [], versaoCotacoes: 0, limiteDispensa: 5000,
     ...parcial,
   };
 }
