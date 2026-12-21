@@ -94,6 +94,22 @@ Os testes de integração usam um banco separado, `flowdesk_test` (no mesmo Post
 docker-compose), criado e migrado automaticamente antes da suíte. Para apontar para outro
 banco, defina `TEST_DATABASE_URL`.
 
+### Testes E2E (Playwright)
+
+```bash
+npx playwright install --with-deps chromium   # só na primeira vez
+npm run e2e        # compila o front (next build) e roda a suíte
+npm run e2e:ui     # o mesmo, no modo visual do Playwright
+```
+
+A suíte sobe a API real (porta 3201) e o front em modo produção, `next build` + `next start`
+(porta 3200), nunca o `next dev`, contra um banco próprio, `flowdesk_e2e`, que o seed
+(`e2e/seed/seed.ts`) recria a cada execução. Cada teste cria as solicitações de que precisa
+(pela API, com título único), por isso os testes rodam em paralelo. Os seletores são por papel e
+rótulo (`getByRole`, `getByLabel`) e não há esperas fixas. As telas principais também passam
+pelo axe-core (falha em problemas sérios ou críticos). No CI o job `e2e` roda depois do
+`verificar` e, se algo falhar, guarda o relatório, o trace, os prints e o vídeo como artefato.
+
 ## Decisões técnicas
 
 ### SLA e prazo por etapa

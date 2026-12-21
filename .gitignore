@@ -26,3 +26,9 @@ api/src/generated/
 
 # Editor local
 .claude/
+
+# E2E
+e2e/.auth/
+e2e/.uploads/
+e2e/test-results/
+e2e/playwright-report/
