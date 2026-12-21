@@ -141,8 +141,9 @@ docker compose -f docker-compose.prod.yml --profile setup run --rm setup-produca
 - **Administrador:** só é criado se ainda não existir nenhum usuário com perfil ADMIN. Havendo qualquer ADMIN
   (mesmo com outro e-mail), não cria nada, não altera nada, mostra `Administrador já existe, nada alterado.` e
   termina com sucesso (código 0), sem nem exigir as variáveis `ADMIN_*`. A verificação e a criação são atômicas
-  (trava no Postgres): duas execuções simultâneas num banco vazio criam um único administrador. Para trocar a senha
-  ou criar outros administradores depois, use o próprio sistema, não este comando.
+  (trava no Postgres): duas execuções simultâneas num banco vazio criam um único administrador. Hoje não há tela
+  para criar administradores nem para trocar senhas (veja "Limitações conhecidas / próximos passos"); este comando
+  só cria o primeiro.
 - **Configuração padrão:** cria o limite de dispensa (R$ 5.000) e o SLA de cada etapa se não existirem; o que já
   existe, e o que foi alterado depois, nunca é sobrescrito.
 - **Segurança e erros:** a senha nunca é escrita em log nem em mensagem de erro. Sem ADMIN no banco e sem as
@@ -192,3 +193,11 @@ api/
     ├── app.ts         monta o Express (dependências injetadas → fácil de testar)
     └── server.ts      sobe o servidor e faz o encerramento gracioso
 ```
+
+## Limitações conhecidas / próximos passos
+
+- **Gestão de usuários:** não existe tela (nem API) para o administrador criar, editar ou desativar usuários, criar
+  outros administradores ou trocar senhas; o CRUD de usuários pelo ADMIN ficou como item opcional e não foi feito.
+  Hoje os usuários vêm do seed (demonstração) e o primeiro administrador, do `setup:producao`, que só cria o
+  primeiro. Alterações além disso exigem acesso direto ao banco. Próximo passo: tela de gestão de usuários para o
+  ADMIN (criar, editar perfil e departamento, desativar, redefinir senha).
