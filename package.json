@@ -2,14 +2,16 @@
   "name": "flowdesk",
   "private": true,
   "workspaces": [
+    "packages/contrato",
     "api",
     "web"
   ],
   "scripts": {
+    "prepare": "npm run build -w @flowdesk/contrato",
     "lint": "npm run lint --workspaces --if-present",
-    "typecheck": "npm run typecheck --workspaces --if-present",
+    "typecheck": "npm run build -w @flowdesk/contrato && npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
-    "verificar": "npm run lint && npm run typecheck && npm test && npm run build",
+    "verificar": "npm run build -w @flowdesk/contrato && npm run lint && npm run typecheck && npm test && npm run build",
     "build": "npm run build --workspaces --if-present"
   },
   "allowScripts": {

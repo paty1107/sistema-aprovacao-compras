@@ -245,6 +245,7 @@ describe('fire-and-forget — .catch() no call site', () => {
 
     const solicitacaoRepoMock: SolicitacaoRepository = {
       criar: vi.fn(),
+      atualizarRascunho: vi.fn(),
       buscarComDetalhes: vi.fn(),
       listar: vi.fn().mockResolvedValue({ data: [], meta: { page: 1, pageSize: 20, total: 0, totalPages: 1 } }),
       listarParaExport: vi.fn().mockResolvedValue([]),

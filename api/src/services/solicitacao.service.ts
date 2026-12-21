@@ -2,7 +2,7 @@ import type { Etapa, Perfil } from '../generated/prisma/enums.js';
 import { AppError } from '../errors/app-error.js';
 import { logger } from '../lib/logger.js';
 import { calcularEscoposDaConsulta, calcularWhereVisibilidade, escoposParaWhere } from '../helpers/visibilidade.js';
-import type { CriarSolicitacaoInput, FiltrosListagem, PaginaListagem, SolicitacaoRepository } from '../repositories/solicitacao.repository.js';
+import type { CriarSolicitacaoInput, FiltrosListagem, ItemPersistencia, PaginaListagem, SolicitacaoRepository } from '../repositories/solicitacao.repository.js';
 import type { UsuarioRepository } from '../repositories/usuario.repository.js';
 import { type AcaoTransicao, type EntradaTransicao, calcularAcoesPermitidas, resolverTransicao } from './maquina-estados.js';
 import type { NotificacaoService } from './notificacao.service.js';
@@ -18,10 +18,14 @@ export interface UsuarioReq {
   perfil: Perfil;
 }
 
-export interface ItemInput {
-  descricao: string;
-  quantidade: number;
-  valorUnitarioEstimado: number;
+export type ItemInput = ItemPersistencia;
+
+export interface DadosRascunho {
+  titulo: string;
+  justificativa: string;
+  itens: ItemInput[];
+  /** Versão (atualizadoEm) que o cliente leu; protege contra sobrescrever alteração de outra aba/pessoa. */
+  atualizadoEm?: string;
 }
 
 /** Parte do detalhe (INCLUDE_DETALHES) de que o cálculo de ações e do rótulo "Devolvida" precisa. */
@@ -42,6 +46,7 @@ export function estaDevolvida(sol: Pick<DetalheBruto, 'etapaAtual' | 'historico'
 export interface SolicitacaoService {
   criar(dados: Omit<CriarSolicitacaoInput, 'solicitanteId' | 'departamentoId'>, usuario: UsuarioReq): Promise<unknown>;
   buscarPorId(id: string, usuario: UsuarioReq): Promise<unknown>;
+  atualizar(id: string, dados: DadosRascunho, usuario: UsuarioReq): Promise<unknown>;
   listar(filtros: FiltrosListagem, usuario: UsuarioReq): Promise<PaginaListagem>;
   transicionar(id: string, corpo: CorpoTransicao, usuario: UsuarioReq): Promise<unknown>;
   adicionarItem(solicitacaoId: string, item: ItemInput, usuario: UsuarioReq): Promise<unknown>;
@@ -97,6 +102,29 @@ export function criarSolicitacaoService(
       // 404 (não 403) para não revelar que a solicitação existe
       if (!sol) throw new AppError(404, 'Solicitação não encontrada', 'NAO_ENCONTRADO');
       return enriquecerDetalhe(sol as DetalheBruto, usuario);
+    },
+
+    async atualizar(id, { titulo, justificativa, itens, atualizadoEm }, usuario) {
+      const whereVisibilidade = await calcularWhereVisibilidade(usuario, usuarioRepo);
+      const atual = (await solicitacaoRepo.buscarComDetalhes(id, whereVisibilidade)) as DetalheBruto | null;
+      if (!atual) throw new AppError(404, 'Solicitação não encontrada', 'NAO_ENCONTRADO');
+      if (usuario.perfil !== 'SOLICITANTE' || atual.solicitanteId !== usuario.id) {
+        throw new AppError(403, 'Apenas o solicitante dono pode editar a solicitação', 'ACESSO_NEGADO');
+      }
+      if (atual.etapaAtual !== 'RASCUNHO') {
+        throw new AppError(409, 'Esta solicitação não está mais em rascunho (foi enviada ou alterada por outra pessoa)', 'ETAPA_INVALIDA');
+      }
+      const salva = await solicitacaoRepo.atualizarRascunho({
+        id,
+        titulo,
+        justificativa,
+        itens,
+        atualizadoEmEsperado: atualizadoEm ? new Date(atualizadoEm) : undefined,
+      });
+      if (!salva) {
+        throw new AppError(409, 'Esta solicitação foi alterada por outra pessoa. Recarregue para ver a versão atual.', 'CONCORRENCIA');
+      }
+      return enriquecerDetalhe(salva as DetalheBruto, usuario);
     },
 
     async listar(filtros, usuario) {

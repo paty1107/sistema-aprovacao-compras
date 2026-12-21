@@ -37,6 +37,7 @@ function dependenciasPadrao(): Dependencias {
     solicitacaoService: {
       criar: async () => ({}),
       buscarPorId: async () => ({}),
+      atualizar: async () => ({}),
       listar: async () => ({ data: [], meta: { page: 1, pageSize: 20, total: 0, totalPages: 1 } }),
       transicionar: async () => ({}),
       adicionarItem: async () => ({}),

@@ -1,5 +1,5 @@
-// Etapas e rótulos vêm do CONTRATO compartilhado com a API (a mesma fonte usa o PDF e o Excel).
-import { ETAPAS, ETAPAS_FINAIS, ROTULO_ETAPA, ehEtapa, type EtapaContrato } from '@contrato/etapas';
+// Etapas e rótulos vêm do pacote @flowdesk/contrato, compartilhado com a API (a mesma fonte usa o PDF e o Excel).
+import { ETAPAS, ETAPAS_FINAIS, ROTULO_ETAPA, ehEtapa, type EtapaContrato } from '@flowdesk/contrato';
 
 export type Etapa = EtapaContrato;
 export { ETAPAS, ETAPAS_FINAIS, ROTULO_ETAPA, ehEtapa };
