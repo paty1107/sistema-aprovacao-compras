@@ -131,3 +131,16 @@ export interface SolicitacaoDetalhe {
   /** Limite (R$) até o qual a cotação selecionada dispensa a aprovação do financeiro. */
   limiteDispensa: number;
 }
+
+/** Resposta de GET /api/painel (mesma visibilidade por perfil da lista). */
+export interface PainelMetricas {
+  totalPorEtapa: { etapa: string; total: number }[];
+  atrasadasPorEtapa: { etapa: string; total: number }[];
+  /** Primeira submissão → conclusão, em horas; null se nenhuma foi concluída no período. */
+  tempoMedioAprovacaoHoras: number | null;
+  topDepartamentos: { id: string; nome: string; total: number }[];
+  /** Valor das cotações selecionadas das solicitações concluídas criadas no período. */
+  valorAprovadoPeriodo: number;
+  /** Sempre 6 itens ("AAAA-MM", mês de conclusão em Brasília), independentes do período. */
+  valorAprovadoUltimosMeses: { mes: string; total: number }[];
+}

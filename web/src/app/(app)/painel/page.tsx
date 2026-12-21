@@ -1,10 +1,28 @@
 import type { Metadata } from 'next';
-import { PlaceholderPagina } from '@/components/placeholder-pagina';
+import { Suspense } from 'react';
+import { PainelConteudo } from '@/components/painel/painel-conteudo';
+import { SeletorPeriodo } from '@/components/painel/seletor-periodo';
+import { SkeletonPainel } from '@/components/painel/skeleton-painel';
 import { exigirAcesso } from '@/lib/api/servidor';
+import { lerPeriodo, paraQueryPeriodo } from '@/lib/painel';
 
 export const metadata: Metadata = { title: 'Painel' };
 
-export default async function PaginaPainel() {
+export default async function PaginaPainel({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await exigirAcesso('/painel');
-  return <PlaceholderPagina titulo="Painel" descricao="Aqui ficarão os indicadores e gráficos (etapa 11f)." />;
+  const agora = new Date();
+  const periodo = lerPeriodo(await searchParams, agora);
+
+  return (
+    <section aria-labelledby="titulo-pagina" className="space-y-5">
+      <h1 id="titulo-pagina" className="text-2xl font-semibold tracking-tight">
+        Painel
+      </h1>
+      <SeletorPeriodo periodo={periodo} agora={agora} />
+      {/* key = período: cada mudança de filtro mostra o esqueleto enquanto o servidor busca. */}
+      <Suspense key={`${periodo.de}|${periodo.ate}|${paraQueryPeriodo(periodo)}`} fallback={<SkeletonPainel />}>
+        <PainelConteudo periodo={periodo} />
+      </Suspense>
+    </section>
+  );
 }
