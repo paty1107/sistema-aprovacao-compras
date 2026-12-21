@@ -136,6 +136,8 @@ export interface TransicionarParams {
   usuarioId: string;
   motivoReprovacao?: string;
   comentario?: string;
+  /** Se informada, a transição só vale com as cotações exatamente nesta versão (senão, conflito). */
+  versaoCotacoesEsperada?: number;
 }
 
 const INCLUDE_DETALHES = {
@@ -418,7 +420,7 @@ export function criarSolicitacaoRepository(prisma: PrismaClient, relogio: Relogi
       return prisma.solicitacao.findUnique({ where: { id }, include: INCLUDE_DETALHES });
     },
 
-    async transicionar({ id, etapaEsperada, novaEtapa, usuarioId, motivoReprovacao, comentario }) {
+    async transicionar({ id, etapaEsperada, novaEtapa, usuarioId, motivoReprovacao, comentario, versaoCotacoesEsperada }) {
       const ETAPAS_TERMINAIS: Etapa[] = ['CONCLUIDA', 'REPROVADA', 'CANCELADA'];
       // Busca SLA fora da transação (leitura segura)
       const slaConfig = (!ETAPAS_TERMINAIS.includes(novaEtapa) && novaEtapa !== 'RASCUNHO')
@@ -432,7 +434,7 @@ export function criarSolicitacaoRepository(prisma: PrismaClient, relogio: Relogi
       try {
         await prisma.$transaction(async (tx) => {
           const { count } = await tx.solicitacao.updateMany({
-            where: { id, etapaAtual: etapaEsperada },
+            where: { id, etapaAtual: etapaEsperada, ...(versaoCotacoesEsperada !== undefined ? { versaoCotacoes: versaoCotacoesEsperada } : {}) },
             data: {
               etapaAtual: novaEtapa,
               etapaIniciadaEm: agora,

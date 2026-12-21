@@ -574,11 +574,12 @@ describe('GET /api/solicitacoes/:id — acoesPermitidas, destinoDasAcoes e devol
     const id = await criarSolicitacao(tokens.alice);
     await avancarAte(id, 'APROVACAO_GESTOR');
     await transicionar(tokens.bob, id, { acao: 'APROVAR_GESTOR' });
-    expect(await acoes(tokens.carol, id)).toEqual([]); // sem cotação selecionada
+    // sem cotação selecionada: Compras gerencia cotações, mas "avançar" fica indisponível (com o motivo)
+    expect(await acoes(tokens.carol, id)).toEqual(['GERENCIAR_COTACOES']);
     const cot = await prisma.cotacao.create({ data: { solicitacaoId: id, fornecedor: 'X', valorTotal: 9999999, prazoEntregaDias: 5, selecionada: true, criadoPorId: ids.carol } });
 
     let res = await detalhe(tokens.carol, id);
-    expect(res.body.acoesPermitidas).toEqual(['AVANCAR_COTACAO']);
+    expect(res.body.acoesPermitidas).toEqual(['GERENCIAR_COTACOES', 'AVANCAR_COTACAO']);
     expect(res.body.destinoDasAcoes.AVANCAR_COTACAO).toBe('APROVACAO_FINANCEIRA');
 
     await prisma.cotacao.update({ where: { id: cot.id }, data: { valorTotal: 1 } });

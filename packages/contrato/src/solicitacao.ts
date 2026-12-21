@@ -50,31 +50,35 @@ export const justificativaSchema = texto(
 );
 
 /**
- * Valor unitário: string decimal ("1234.56") ou número vindo de clientes antigos. Sai SEMPRE como string
- * canônica com 2 casas ("1234.50"), sem passar por float no caminho.
+ * Valor em dinheiro: string decimal ("1234.56") ou número vindo de clientes antigos. Sai SEMPRE como string
+ * canônica com 2 casas ("1234.50"), sem passar por float no caminho. Vazio, zero e formato ruim têm mensagens próprias.
  */
-export const valorUnitarioSchema = z
-  .union([z.string(), z.number()], { error: (i) => (i.input === undefined || i.input === null ? MENSAGENS.valorObrigatorio : MENSAGENS.valorInvalido) })
-  .transform((v, ctx) => {
-    if (typeof v === 'string' && v.trim() === '') {
-      ctx.addIssue({ code: 'custom', message: MENSAGENS.valorObrigatorio });
-      return z.NEVER;
-    }
-    const centavos = decimalParaCentavos(v);
-    if (centavos === null) {
-      ctx.addIssue({ code: 'custom', message: MENSAGENS.valorInvalido });
-      return z.NEVER;
-    }
-    if (centavos <= 0n) {
-      ctx.addIssue({ code: 'custom', message: MENSAGENS.valorMinimo });
-      return z.NEVER;
-    }
-    if (centavos > CENTAVOS_MAXIMO) {
-      ctx.addIssue({ code: 'custom', message: MENSAGENS.valorMaximo });
-      return z.NEVER;
-    }
-    return centavosParaDecimal(centavos);
-  });
+export function valorMonetarioSchema(obrigatorio: string) {
+  return z
+    .union([z.string(), z.number()], { error: (i) => (i.input === undefined || i.input === null ? obrigatorio : MENSAGENS.valorInvalido) })
+    .transform((v, ctx) => {
+      if (typeof v === 'string' && v.trim() === '') {
+        ctx.addIssue({ code: 'custom', message: obrigatorio });
+        return z.NEVER;
+      }
+      const centavos = decimalParaCentavos(v);
+      if (centavos === null) {
+        ctx.addIssue({ code: 'custom', message: MENSAGENS.valorInvalido });
+        return z.NEVER;
+      }
+      if (centavos <= 0n) {
+        ctx.addIssue({ code: 'custom', message: MENSAGENS.valorMinimo });
+        return z.NEVER;
+      }
+      if (centavos > CENTAVOS_MAXIMO) {
+        ctx.addIssue({ code: 'custom', message: MENSAGENS.valorMaximo });
+        return z.NEVER;
+      }
+      return centavosParaDecimal(centavos);
+    });
+}
+
+export const valorUnitarioSchema = valorMonetarioSchema(MENSAGENS.valorObrigatorio);
 
 export const itemSchema = z.object({
   descricao: texto(MENSAGENS.descricaoObrigatoria, MENSAGENS.descricaoObrigatoria, 1, MENSAGENS.descricaoLonga, LIMITES.descricaoItemMax),

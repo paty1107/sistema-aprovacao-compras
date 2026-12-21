@@ -11,6 +11,8 @@ export interface CorpoTransicao {
   acao: AcaoTransicao;
   motivo?: string;
   comentario?: string;
+  /** Versão das cotações vista pelo cliente ao confirmar (AVANCAR_COTACAO): se mudou, 409 e nada acontece. */
+  versaoCotacoes?: number;
 }
 
 export interface UsuarioReq {
@@ -75,7 +77,8 @@ export function criarSolicitacaoService(
       usuario,
       limiteDispensa,
     });
-    return { ...sol, devolvida: estaDevolvida(sol), ...acoes };
+    // limiteDispensa: a tela de avanço da cotação mostra o limite ao lado do valor selecionado.
+    return { ...sol, devolvida: estaDevolvida(sol), ...acoes, limiteDispensa };
   }
 
   return {
@@ -132,7 +135,7 @@ export function criarSolicitacaoService(
       return solicitacaoRepo.listar({ ...filtros, _escopos, _whereVisibilidade: escoposParaWhere(_escopos) });
     },
 
-    async transicionar(id, { acao, motivo, comentario }, usuario) {
+    async transicionar(id, { acao, motivo, comentario, versaoCotacoes }, usuario) {
       const raw = await solicitacaoRepo.buscarParaTransicao(id);
       if (!raw) throw new AppError(404, 'Solicitação não encontrada', 'NAO_ENCONTRADO');
 
@@ -163,6 +166,7 @@ export function criarSolicitacaoService(
         usuarioId: usuario.id,
         motivoReprovacao: saida.motivoReprovacao,
         comentario: saida.comentario,
+        versaoCotacoesEsperada: versaoCotacoes,
       });
 
       if (!resultado) {

@@ -114,6 +114,10 @@ model Solicitacao {
 
   motivoReprovacao String?
 
+  /// Sobe a cada alteração das cotações; protege contra edição simultânea (409). Ver migration
+  /// "cotacoes_versao_e_selecao_unica", que também cria o índice único parcial de cotação selecionada.
+  versaoCotacoes Int @default(0)
+
   itens        ItemSolicitacao[]
   anexos       Anexo[]
   cotacoes     Cotacao[]

@@ -1,30 +1,31 @@
 import { AppError } from '../errors/app-error.js';
-import type { AtualizarCotacaoInput, CotacaoRepository } from '../repositories/cotacao.repository.js';
+import { CotacoesAlteradas, type AtualizarCotacaoInput, type CotacaoRepository, type ValorDecimal } from '../repositories/cotacao.repository.js';
 import type { SolicitacaoRepository } from '../repositories/solicitacao.repository.js';
 import type { UsuarioReq } from './solicitacao.service.js';
 
 export interface CriarCotacaoInput {
   fornecedor: string;
-  valorTotal: number;
+  valorTotal: ValorDecimal;
   prazoEntregaDias: number;
   observacao?: string;
 }
 
 export interface CotacaoService {
   listar(solicitacaoId: string): Promise<unknown[]>;
-  criar(solicitacaoId: string, dados: CriarCotacaoInput, usuario: UsuarioReq): Promise<unknown>;
-  atualizar(solicitacaoId: string, cotacaoId: string, dados: AtualizarCotacaoInput, usuario: UsuarioReq): Promise<unknown>;
-  selecionar(solicitacaoId: string, cotacaoId: string, usuario: UsuarioReq): Promise<unknown>;
+  criar(solicitacaoId: string, dados: CriarCotacaoInput, usuario: UsuarioReq, versaoCotacoes?: number): Promise<unknown>;
+  atualizar(solicitacaoId: string, cotacaoId: string, dados: AtualizarCotacaoInput, usuario: UsuarioReq, versaoCotacoes?: number): Promise<unknown>;
+  remover(solicitacaoId: string, cotacaoId: string, usuario: UsuarioReq, versaoCotacoes?: number): Promise<void>;
+  selecionar(solicitacaoId: string, cotacaoId: string, usuario: UsuarioReq, versaoCotacoes?: number): Promise<unknown>;
 }
 
 function apenasCompras(usuario: UsuarioReq, mensagem: string): void {
   if (usuario.perfil !== 'COMPRAS') throw new AppError(403, mensagem, 'ACESSO_NEGADO');
 }
 
-export function criarCotacaoService(
-  cotacaoRepo: CotacaoRepository,
-  solicitacaoRepo: SolicitacaoRepository,
-): CotacaoService {
+const CONFLITO = () =>
+  new AppError(409, 'As cotações foram alteradas por outra pessoa. Recarregue para ver a versão atual.', 'CONCORRENCIA');
+
+export function criarCotacaoService(cotacaoRepo: CotacaoRepository, solicitacaoRepo: SolicitacaoRepository): CotacaoService {
   async function verificarEtapaCotacao(solicitacaoId: string) {
     const sol = await solicitacaoRepo.buscarParaTransicao(solicitacaoId);
     if (!sol) throw new AppError(404, 'Solicitação não encontrada', 'NAO_ENCONTRADO');
@@ -34,10 +35,18 @@ export function criarCotacaoService(
 
   async function buscarCotacaoOuErro(solicitacaoId: string, cotacaoId: string) {
     const cotacao = await cotacaoRepo.buscarPorId(cotacaoId);
-    if (!cotacao || cotacao.solicitacaoId !== solicitacaoId) {
-      throw new AppError(404, 'Cotação não encontrada', 'NAO_ENCONTRADO');
-    }
+    if (!cotacao || cotacao.solicitacaoId !== solicitacaoId) throw new AppError(404, 'Cotação não encontrada', 'NAO_ENCONTRADO');
     return cotacao;
+  }
+
+  /** Executa a alteração; "cotações alteradas" (lançado na transação) vira 409. */
+  async function comConflito<T>(operacao: () => Promise<T>): Promise<T> {
+    try {
+      return await operacao();
+    } catch (erro) {
+      if (erro instanceof CotacoesAlteradas) throw CONFLITO();
+      throw erro;
+    }
   }
 
   return {
@@ -45,24 +54,32 @@ export function criarCotacaoService(
       return cotacaoRepo.listar(solicitacaoId);
     },
 
-    async criar(solicitacaoId, dados, usuario) {
+    async criar(solicitacaoId, dados, usuario, versaoCotacoes) {
       apenasCompras(usuario, 'Apenas COMPRAS pode registrar cotações');
       await verificarEtapaCotacao(solicitacaoId);
-      return cotacaoRepo.criar({ ...dados, solicitacaoId, criadoPorId: usuario.id });
+      return comConflito(() => cotacaoRepo.criar({ ...dados, solicitacaoId, criadoPorId: usuario.id, versaoEsperada: versaoCotacoes }));
     },
 
-    async atualizar(solicitacaoId, cotacaoId, dados, usuario) {
+    async atualizar(solicitacaoId, cotacaoId, dados, usuario, versaoCotacoes) {
       apenasCompras(usuario, 'Apenas COMPRAS pode editar cotações');
       await verificarEtapaCotacao(solicitacaoId);
       await buscarCotacaoOuErro(solicitacaoId, cotacaoId);
-      return cotacaoRepo.atualizar(cotacaoId, dados);
+      return comConflito(() => cotacaoRepo.atualizar(solicitacaoId, cotacaoId, dados, versaoCotacoes));
     },
 
-    async selecionar(solicitacaoId, cotacaoId, usuario) {
+    async remover(solicitacaoId, cotacaoId, usuario, versaoCotacoes) {
+      apenasCompras(usuario, 'Apenas COMPRAS pode remover cotações');
+      await verificarEtapaCotacao(solicitacaoId);
+      await buscarCotacaoOuErro(solicitacaoId, cotacaoId);
+      const removida = await comConflito(() => cotacaoRepo.remover(solicitacaoId, cotacaoId, versaoCotacoes));
+      if (!removida) throw new AppError(404, 'Cotação não encontrada', 'NAO_ENCONTRADO');
+    },
+
+    async selecionar(solicitacaoId, cotacaoId, usuario, versaoCotacoes) {
       apenasCompras(usuario, 'Apenas COMPRAS pode selecionar a cotação vencedora');
       await verificarEtapaCotacao(solicitacaoId);
       await buscarCotacaoOuErro(solicitacaoId, cotacaoId);
-      return cotacaoRepo.selecionar(solicitacaoId, cotacaoId);
+      return comConflito(() => cotacaoRepo.selecionar(solicitacaoId, cotacaoId, versaoCotacoes));
     },
   };
 }
