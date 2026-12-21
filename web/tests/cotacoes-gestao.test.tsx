@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { Cotacoes } from '@/components/detalhe/secoes';
+import { Cotacoes, LinhaDoTempo } from '@/components/detalhe/secoes';
 import { textoDiferenca } from '@/components/detalhe/lista-cotacoes';
 import type { CotacaoDetalhe, SolicitacaoDetalhe } from '@/lib/api/tipos';
 
@@ -213,5 +213,25 @@ describe('Compras na etapa COTAÇÃO', () => {
     render(<Cotacoes sol={detalhe()} aoAtualizar={vi.fn()} />);
     await userEvent.click(screen.getByRole('button', { name: 'Selecionar InfoPrime como vencedora' }));
     await waitFor(() => expect(push).toHaveBeenCalledWith('/login?aviso=sessao-expirada'));
+  });
+});
+
+describe('linha do tempo: comentário de auditoria do avanço da cotação', () => {
+  it.each([
+    ['CONCLUIDA', 'Concluída por dispensa: cotação de Fornecedor C, R$ 4.800,00 (limite R$ 5.000,00)'],
+    ['APROVACAO_FINANCEIRA', 'Encaminhada ao financeiro: cotação de Fornecedor A, R$ 12.000,00 (acima do limite de R$ 5.000,00)'],
+  ] as const)('mostra o texto gravado no passo COTACAO → %s', (destino, texto) => {
+    render(
+      <LinhaDoTempo
+        sol={detalhe({
+          etapaAtual: destino,
+          historico: [
+            { id: 'h1', etapaOrigem: null, etapaDestino: 'RASCUNHO', comentario: null, criadoEm: '2026-06-01T15:00:00Z', usuario: { id: 's1', nome: 'Alice' } },
+            { id: 'h2', etapaOrigem: 'COTACAO', etapaDestino: destino, comentario: texto, criadoEm: '2026-06-09T15:00:00Z', usuario: { id: 'c1', nome: 'Carol' } },
+          ],
+        })}
+      />,
+    );
+    expect(screen.getByText(texto)).toBeInTheDocument();
   });
 });

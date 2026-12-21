@@ -226,7 +226,7 @@ export interface SolicitacaoRepository {
     solicitanteId: string;
     departamento: { gestorId: string | null };
     _count: { itens: number };
-    cotacoes: { valorTotal: unknown }[];
+    cotacoes: { valorTotal: unknown; fornecedor: string }[];
   } | null>;
   listar(filtros?: FiltrosListagem): Promise<PaginaListagem>;
   listarParaExport(
@@ -301,7 +301,7 @@ export function criarSolicitacaoRepository(prisma: PrismaClient, relogio: Relogi
           solicitanteId: true,
           departamento: { select: { gestorId: true } },
           _count: { select: { itens: true } },
-          cotacoes: { where: { selecionada: true }, select: { valorTotal: true } },
+          cotacoes: { where: { selecionada: true }, select: { valorTotal: true, fornecedor: true } },
         },
       });
     },

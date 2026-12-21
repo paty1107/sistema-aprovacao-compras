@@ -18,6 +18,8 @@ export interface DadosSolicitacaoParaTransicao {
   gestorDepartamentoId: string | null;
   totalItens: number;
   cotacaoSelecionadaValor: number | null;
+  /** Fornecedor da cotação selecionada (vai para o comentário de auditoria ao avançar a cotação). */
+  cotacaoSelecionadaFornecedor?: string | null;
 }
 
 export interface EntradaTransicao {
@@ -115,9 +117,13 @@ export function resolverTransicao(entrada: EntradaTransicao): SaidaTransicao {
       if (usuario.perfil !== 'COMPRAS') throw proibido();
       if (solicitacao.cotacaoSelecionadaValor === null)
         throw new PreCondicaoNaoAtendida(MENSAGENS_PRECONDICAO.semCotacaoSelecionada, 'SEM_COTACAO_SELECIONADA');
-      const novaEtapa: Etapa =
-        solicitacao.cotacaoSelecionadaValor <= limiteDispensa ? 'CONCLUIDA' : 'APROVACAO_FINANCEIRA';
-      return { novaEtapa };
+      const dispensa = solicitacao.cotacaoSelecionadaValor <= limiteDispensa;
+      const novaEtapa: Etapa = dispensa ? 'CONCLUIDA' : 'APROVACAO_FINANCEIRA';
+      // Auditoria automática: o histórico registra qual cotação venceu e por que a solicitação foi para onde foi.
+      return {
+        novaEtapa,
+        comentario: comentarioDoAvanco(dispensa, solicitacao.cotacaoSelecionadaFornecedor, solicitacao.cotacaoSelecionadaValor, limiteDispensa),
+      };
     }
 
     case 'APROVAR_FINANCEIRO': {
@@ -144,6 +150,19 @@ export function resolverTransicao(entrada: EntradaTransicao): SaidaTransicao {
 }
 
 /** Ordem estável em que as ações aparecem para o front. */
+const moeda = (v: number) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v).replace(/\u00a0/g, ' ');
+
+/**
+ * Texto gravado no histórico ao avançar a cotação. Valor igual ao limite dispensa (a regra é "até o limite, inclusive").
+ * Ex.: "Concluída por dispensa: cotação de Fornecedor C, R$ 4.800,00 (limite R$ 5.000,00)".
+ */
+export function comentarioDoAvanco(dispensa: boolean, fornecedor: string | null | undefined, valor: number, limite: number): string {
+  const cotacao = `cotação de ${fornecedor?.trim() || 'fornecedor não informado'}, ${moeda(valor)}`;
+  return dispensa
+    ? `Concluída por dispensa: ${cotacao} (limite ${moeda(limite)})`
+    : `Encaminhada ao financeiro: ${cotacao} (acima do limite de ${moeda(limite)})`;
+}
+
 const ORDEM_ACOES: AcaoTransicao[] = [
   'SUBMETER', 'APROVAR_GESTOR', 'DEVOLVER', 'REPROVAR_GESTOR',
   'AVANCAR_COTACAO', 'APROVAR_FINANCEIRO', 'REPROVAR_FINANCEIRO', 'CANCELAR',

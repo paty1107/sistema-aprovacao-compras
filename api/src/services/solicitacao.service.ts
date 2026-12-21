@@ -152,6 +152,7 @@ export function criarSolicitacaoService(
           gestorDepartamentoId: raw.departamento.gestorId,
           totalItens: raw._count.itens,
           cotacaoSelecionadaValor: cotacaoSelecionada ? Number(cotacaoSelecionada.valorTotal) : null,
+          cotacaoSelecionadaFornecedor: cotacaoSelecionada?.fornecedor ?? null,
         },
         acao,
         usuario,

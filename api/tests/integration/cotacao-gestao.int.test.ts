@@ -2,6 +2,7 @@ import bcrypt from 'bcryptjs';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { MENSAGENS_COTACAO, MENSAGENS_PRECONDICAO } from '@flowdesk/contrato';
 import request from 'supertest';
+import { extractText, getDocumentProxy } from 'unpdf';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { criarApp } from '../../src/app.js';
 import { criarDependencias } from '../../src/container.js';
@@ -329,5 +330,54 @@ describe('visibilidade das cotações (GET /solicitacoes/:id/cotacoes)', () => {
     } finally {
       await prisma.usuario.delete({ where: { id: eve.id } });
     }
+  });
+});
+
+describe('auditoria: o histórico registra a cotação vencedora e o motivo do destino', () => {
+  async function avancarCom(fornecedor: string, valor: string) {
+    const id = await emCotacao();
+    await criar(tokens.carol, id, cot({ fornecedor: 'Outro', valorTotal: '99999.00' }));
+    const c = (await criar(tokens.carol, id, cot({ fornecedor, valorTotal: valor }))).body.id as string;
+    await request(app).patch(`/api/solicitacoes/${id}/cotacoes/${c}/selecionar`).set(auth(tokens.carol)).send({});
+    const res = await request(app).patch(`/api/solicitacoes/${id}/transicao`).set(auth(tokens.carol)).send({ acao: 'AVANCAR_COTACAO' });
+    return { id, res };
+  }
+
+  it('dispensa (valor igual ao limite): comentário gravado no histórico e devolvido no detalhe', async () => {
+    const { id, res } = await avancarCom('Fornecedor C', '5000.00');
+    expect(res.body.etapaAtual).toBe('CONCLUIDA');
+    const esperado = 'Concluída por dispensa: cotação de Fornecedor C, R$ 5.000,00 (limite R$ 5.000,00)';
+    expect(res.body.historico.at(-1).comentario).toBe(esperado);
+    const gravado = await prisma.historicoEtapa.findFirstOrThrow({ where: { solicitacaoId: id, etapaDestino: 'CONCLUIDA' } });
+    expect(gravado.comentario).toBe(esperado);
+    expect((await detalhe(tokens.alice, id)).historico.at(-1).comentario).toBe(esperado); // a solicitante vê na linha do tempo
+  });
+
+  it('acima do limite: comentário de encaminhamento ao financeiro', async () => {
+    const { res } = await avancarCom('Fornecedor A', '12000.00');
+    expect(res.body.etapaAtual).toBe('APROVACAO_FINANCEIRA');
+    expect(res.body.historico.at(-1).comentario).toBe('Encaminhada ao financeiro: cotação de Fornecedor A, R$ 12.000,00 (acima do limite de R$ 5.000,00)');
+  });
+
+  it('o comentário vem da cotação selecionada NO MOMENTO (trocar a vencedora antes muda o texto)', async () => {
+    const id = await emCotacao();
+    const a = (await criar(tokens.carol, id, cot({ fornecedor: 'A', valorTotal: '100.00' }))).body.id as string;
+    const b = (await criar(tokens.carol, id, cot({ fornecedor: 'B', valorTotal: '200.00' }))).body.id as string;
+    await request(app).patch(`/api/solicitacoes/${id}/cotacoes/${a}/selecionar`).set(auth(tokens.carol)).send({});
+    await request(app).patch(`/api/solicitacoes/${id}/cotacoes/${b}/selecionar`).set(auth(tokens.carol)).send({});
+    const res = await request(app).patch(`/api/solicitacoes/${id}/transicao`).set(auth(tokens.carol)).send({ acao: 'AVANCAR_COTACAO' });
+    expect(res.body.historico.at(-1).comentario).toContain('cotação de B, R$ 200,00');
+  });
+
+  it('o PDF mostra o comentário do avanço no histórico', async () => {
+    const { id } = await avancarCom('Fornecedor C', '4800.00');
+    const pdf = await request(app).get(`/api/solicitacoes/${id}/pdf`).set(auth(tokens.alice)).buffer(true).parse((r, cb) => {
+      const partes: Buffer[] = [];
+      r.on('data', (d: Buffer) => partes.push(d));
+      r.on('end', () => cb(null, Buffer.concat(partes)));
+    });
+    expect(pdf.status).toBe(200);
+    const { text } = await extractText(await getDocumentProxy(new Uint8Array(pdf.body as Buffer)), { mergePages: true });
+    expect(text.replace(/\s+/g, ' ')).toContain('Comentário: Concluída por dispensa: cotação de Fornecedor C, R$ 4.800,00 (limite R$ 5.000,00)');
   });
 });
