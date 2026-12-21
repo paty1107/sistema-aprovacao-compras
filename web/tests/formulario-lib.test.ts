@@ -2,7 +2,7 @@ import { MENSAGENS, MENSAGENS_ANEXO } from '@flowdesk/contrato';
 import { describe, expect, it } from 'vitest';
 import {
   type DadosForm, assinatura, centavosParaTexto, dadosIniciais, errosDeDetalhes, formatarCentavos, idCampoItem, normalizarValorDigitado,
-  paraPayload, primeiroCampoInvalido, problemaDoAnexo, subtotalDoItem, itemEmBranco, itemVazio, dadosParaSalvar, temErros, totalEstimado, validar,
+  paraPayload, novaChave, primeiroCampoInvalido, problemaDoAnexo, subtotalDoItem, itemEmBranco, itemVazio, dadosParaSalvar, temErros, totalEstimado, validar,
 } from '@/lib/formulario';
 
 const item = (chave: string, descricao = 'Notebook', quantidade = '2', valor = '6.200,00') => ({ chave, descricao, quantidade, valor });
@@ -149,5 +149,23 @@ describe('linhas de item em branco', () => {
     const ruim = { ...item('r'), quantidade: '0' };
     const d = dados({ itens: [itemVazio(), ruim] });
     expect(validar(d, 'rascunho').itensCampos['r']).toEqual({ quantidade: MENSAGENS.quantidadeMinima });
+  });
+});
+
+describe('chaves dos itens (servidor e navegador precisam concordar)', () => {
+  it('os itens iniciais têm a mesma chave a cada chamada, mesmo depois de outros itens terem sido criados', () => {
+    const antes = dadosIniciais().itens.map((i) => i.chave);
+    novaChave();
+    novaChave();
+    itemVazio();
+    expect(dadosIniciais().itens.map((i) => i.chave)).toEqual(antes);
+  });
+
+  it('na edição a chave depende só da posição, e a chave de um item adicionado nunca colide com as iniciais', () => {
+    const sol = { titulo: 't', justificativa: 'j', itens: [{ descricao: 'a', quantidade: 1, valorUnitarioEstimado: '1.00' }, { descricao: 'b', quantidade: 2, valorUnitarioEstimado: '2.00' }] };
+    const iniciais = dadosIniciais(sol as never).itens.map((i) => i.chave);
+    expect(new Set(iniciais).size).toBe(2);
+    expect(dadosIniciais(sol as never).itens.map((i) => i.chave)).toEqual(iniciais);
+    for (let k = 0; k < 20; k++) expect(iniciais).not.toContain(itemVazio().chave);
   });
 });
