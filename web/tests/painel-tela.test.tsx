@@ -66,6 +66,12 @@ describe('cards de indicadores', () => {
     expect(card('tempo').tagName).not.toBe('A'); // informativo, sem lista correspondente
   });
 
+  it('o rótulo do valor deixa claro o recorte: criadas no período (não "aprovado dentro do período")', async () => {
+    await renderizar();
+    expect(within(card('valor')).getByText('Valor aprovado (criadas no período)')).toBeInTheDocument();
+    expect(within(card('valor')).getByText(/entre as solicitações criadas no período/)).toBeInTheDocument();
+  });
+
   it('sem concluídas: tempo médio "—" com explicação (nunca "0 h")', async () => {
     await renderizar(metricas({ tempoMedioAprovacaoHoras: null }));
     expect(within(card('tempo')).getByText('—')).toBeInTheDocument();
@@ -133,6 +139,12 @@ describe('gráficos: título, descrição e "Ver como tabela" com os mesmos dado
     expect(within(g).getByRole('row', { name: /Tecnologia R\$ 18\.150,00/ })).toBeInTheDocument();
     expect(within(g).getByRole('row', { name: /RH R\$ 4\.800,50/ })).toBeInTheDocument();
     expect(within(g).getByRole('link', { name: 'Ver solicitações de Tecnologia' })).toHaveAttribute('href', '/solicitacoes?etapa=CONCLUIDA&departamento=d-ti&de=2026-12-01&ate=2026-12-21');
+  });
+
+  it('cada card ajusta a altura ao conteúdo (a tabela não herda a altura do gráfico vizinho)', async () => {
+    await renderizar();
+    const grade = grafico('Solicitações por etapa').parentElement!;
+    expect(grade).toHaveClass('items-start');
   });
 
   it('a tabela volta para o gráfico', async () => {

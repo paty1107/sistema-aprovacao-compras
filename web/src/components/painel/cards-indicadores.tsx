@@ -33,7 +33,7 @@ export function indicadoresDoPainel(m: PainelMetricas, periodo: PeriodoPainel): 
       detalhe: m.tempoMedioAprovacaoHoras === null ? 'nenhuma concluída no período' : 'do envio à conclusão',
     },
     {
-      id: 'valor', titulo: 'Valor aprovado no período', valor: formatarReais(m.valorAprovadoPeriodo), detalhe: 'cotações selecionadas das concluídas',
+      id: 'valor', titulo: 'Valor aprovado (criadas no período)', valor: formatarReais(m.valorAprovadoPeriodo), detalhe: 'cotações selecionadas das concluídas, entre as solicitações criadas no período',
       href: linkLista(periodo, { etapa: ['CONCLUIDA'] }),
     },
   ];
