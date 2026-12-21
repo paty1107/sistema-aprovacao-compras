@@ -48,16 +48,18 @@ export interface OpcoesRequisicao {
 export function criarClienteApi({ baseUrl, token, fetchImpl = fetch, timeoutMs = 10_000 }: OpcoesCliente) {
   async function requisicao<T>(caminho: string, opcoes: OpcoesRequisicao = {}): Promise<T> {
     const { method = 'GET', body, tratar401ComoSessaoExpirada = true } = opcoes;
+    // Arquivo (multipart): o fetch define o Content-Type com o "boundary"; não fixamos nem serializamos.
+    const ehFormData = typeof FormData !== 'undefined' && body instanceof FormData;
     let resposta: Response;
     try {
       resposta = await fetchImpl(`${baseUrl.replace(/\/$/, '')}${caminho}`, {
         method,
         headers: {
           Accept: 'application/json',
-          ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+          ...(body !== undefined && !ehFormData ? { 'Content-Type': 'application/json' } : {}),
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
-        body: body !== undefined ? JSON.stringify(body) : undefined,
+        body: body === undefined ? undefined : ehFormData ? (body as FormData) : JSON.stringify(body),
         cache: 'no-store',
         signal: AbortSignal.timeout(timeoutMs),
       });

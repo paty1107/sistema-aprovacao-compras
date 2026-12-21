@@ -91,3 +91,10 @@ describe('schemas compartilhados de solicitação', () => {
     expect(edicaoSchema.safeParse({ ...valido, atualizadoEm: 'ontem' }).success).toBe(false);
   });
 });
+
+describe('sem mensagens duplicadas', () => {
+  it('descrição vazia gera um único erro', () => {
+    const r = itemSchema.safeParse({ descricao: '', quantidade: 1, valorUnitarioEstimado: '1' });
+    expect(r.error?.issues.filter((i) => i.path[0] === 'descricao')).toHaveLength(1);
+  });
+});

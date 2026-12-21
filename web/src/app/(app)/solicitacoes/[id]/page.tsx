@@ -8,7 +8,7 @@ import type { SolicitacaoDetalhe } from '@/lib/api/tipos';
 
 export const metadata: Metadata = { title: 'Detalhe da solicitação' };
 
-export default async function PaginaDetalheSolicitacao({ params }: { params: Promise<{ id: string }> }) {
+export default async function PaginaDetalheSolicitacao({ params, searchParams }: { params: Promise<{ id: string }>; searchParams?: Promise<{ aviso?: string }> }) {
   await exigirAcesso('/solicitacoes');
   const { id } = await params;
 
@@ -22,5 +22,6 @@ export default async function PaginaDetalheSolicitacao({ params }: { params: Pro
   }
   if (!sol) notFound();
 
-  return <DetalheSolicitacao inicial={sol} agoraIso={new Date().toISOString()} />;
+  const { aviso } = (await searchParams) ?? {};
+  return <DetalheSolicitacao inicial={sol} agoraIso={new Date().toISOString()} avisoInicial={aviso} />;
 }

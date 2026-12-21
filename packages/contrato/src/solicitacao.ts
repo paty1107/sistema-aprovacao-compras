@@ -37,7 +37,7 @@ export const MENSAGENS = {
 
 /** Texto: apara as pontas ANTES de contar (só espaços não vale como preenchido). */
 const texto = (obrigatoria: string, curta: string, min: number, longa: string, max: number) =>
-  z.string({ error: obrigatoria }).trim().min(1, obrigatoria).min(min, curta).max(max, longa);
+  (min > 1 ? z.string({ error: obrigatoria }).trim().min(1, obrigatoria).min(min, curta) : z.string({ error: obrigatoria }).trim().min(1, obrigatoria)).max(max, longa);
 
 export const tituloSchema = texto(MENSAGENS.tituloObrigatorio, MENSAGENS.tituloCurto, LIMITES.tituloMin, MENSAGENS.tituloLongo, LIMITES.tituloMax);
 export const justificativaSchema = texto(
