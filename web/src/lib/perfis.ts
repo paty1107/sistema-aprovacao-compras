@@ -35,10 +35,12 @@ export function perfilVeVariosDepartamentos(perfil: Perfil): boolean {
   return perfil === 'COMPRAS' || perfil === 'FINANCEIRO' || perfil === 'ADMIN';
 }
 
-/** Rotas com restrição própria (mais específicas que o item de menu que as contém). */
-const RESTRICOES_ROTA: readonly { href: string; perfis: readonly Perfil[] }[] = [
-  { href: '/solicitacoes/nova', perfis: ['SOLICITANTE'] },
-];
+/**
+ * Rotas com restrição própria (mais específicas que o item de menu que as contém), barradas já no proxy.
+ * Vazia de propósito: /solicitacoes/nova e /solicitacoes/[id]/editar respondem 404 pela própria página
+ * (quem não pode usar a tela não "descobre" que ela existe), em vez de redirecionar.
+ */
+const RESTRICOES_ROTA: readonly { href: string; perfis: readonly Perfil[] }[] = [];
 
 export function itensDoMenu(perfil: Perfil): ItemMenu[] {
   return ITENS_MENU.filter((item) => item.perfis.includes(perfil));

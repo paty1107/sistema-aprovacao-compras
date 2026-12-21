@@ -289,8 +289,8 @@ describe('AcoesLista — "Nova solicitação" só para SOLICITANTE', () => {
     expect(screen.getByRole('button', { name: 'Exportar Excel' })).toBeInTheDocument();
   });
 
-  it('a rota /solicitacoes/nova é bloqueada para os demais perfis', () => {
-    for (const perfil of PERFIS) expect(rotaPermitida('/solicitacoes/nova', perfil)).toBe(perfil === 'SOLICITANTE');
+  it('a rota /solicitacoes/nova passa pelo proxy para todos; é a própria página que responde 404 aos demais perfis', () => {
+    for (const perfil of PERFIS) expect(rotaPermitida('/solicitacoes/nova', perfil)).toBe(true);
     for (const perfil of PERFIS) expect(rotaPermitida('/solicitacoes', perfil)).toBe(true);
   });
 });
