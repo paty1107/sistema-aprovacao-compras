@@ -40,12 +40,12 @@ export function ListaVazia({ filtrosAtivos }: { filtrosAtivos: boolean }) {
   );
 }
 
-export function ErroLista({ mensagem }: { mensagem: string }) {
+export function ErroLista({ mensagem, titulo = 'Não foi possível carregar as solicitações' }: { mensagem: string; titulo?: string }) {
   const router = useRouter();
   return (
     <div role="alert" className="rounded-lg border border-destructive/40 bg-card p-8 text-center">
       <AlertCircle className="mx-auto size-8 text-destructive" aria-hidden="true" />
-      <h2 className="mt-3 text-lg font-semibold">Não foi possível carregar as solicitações</h2>
+      <h2 className="mt-3 text-lg font-semibold">{titulo}</h2>
       <p className="mt-1 text-sm text-muted-foreground">{mensagem}</p>
       <Button type="button" className="mt-4 min-h-11" onClick={() => router.refresh()}>
         Tentar novamente
