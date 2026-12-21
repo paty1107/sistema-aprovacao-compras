@@ -1,6 +1,8 @@
+import { criarGuardaVisibilidade } from '../helpers/visibilidade.js';
 import { AppError } from '../errors/app-error.js';
 import { CotacoesAlteradas, type AtualizarCotacaoInput, type CotacaoRepository, type ValorDecimal } from '../repositories/cotacao.repository.js';
 import type { SolicitacaoRepository } from '../repositories/solicitacao.repository.js';
+import type { UsuarioRepository } from '../repositories/usuario.repository.js';
 import type { UsuarioReq } from './solicitacao.service.js';
 
 export interface CriarCotacaoInput {
@@ -11,7 +13,7 @@ export interface CriarCotacaoInput {
 }
 
 export interface CotacaoService {
-  listar(solicitacaoId: string): Promise<unknown[]>;
+  listar(solicitacaoId: string, usuario: UsuarioReq): Promise<unknown[]>;
   criar(solicitacaoId: string, dados: CriarCotacaoInput, usuario: UsuarioReq, versaoCotacoes?: number): Promise<unknown>;
   atualizar(solicitacaoId: string, cotacaoId: string, dados: AtualizarCotacaoInput, usuario: UsuarioReq, versaoCotacoes?: number): Promise<unknown>;
   remover(solicitacaoId: string, cotacaoId: string, usuario: UsuarioReq, versaoCotacoes?: number): Promise<void>;
@@ -25,7 +27,14 @@ function apenasCompras(usuario: UsuarioReq, mensagem: string): void {
 const CONFLITO = () =>
   new AppError(409, 'As cotações foram alteradas por outra pessoa. Recarregue para ver a versão atual.', 'CONCORRENCIA');
 
-export function criarCotacaoService(cotacaoRepo: CotacaoRepository, solicitacaoRepo: SolicitacaoRepository): CotacaoService {
+export function criarCotacaoService(
+  cotacaoRepo: CotacaoRepository,
+  solicitacaoRepo: SolicitacaoRepository,
+  usuarioRepo: UsuarioRepository,
+): CotacaoService {
+  // 404 para quem não vê a solicitação, ANTES de qualquer outra checagem (perfil, etapa, cotação).
+  const garantirVisivel = criarGuardaVisibilidade(solicitacaoRepo, usuarioRepo);
+
   async function verificarEtapaCotacao(solicitacaoId: string) {
     const sol = await solicitacaoRepo.buscarParaTransicao(solicitacaoId);
     if (!sol) throw new AppError(404, 'Solicitação não encontrada', 'NAO_ENCONTRADO');
@@ -50,17 +59,26 @@ export function criarCotacaoService(cotacaoRepo: CotacaoRepository, solicitacaoR
   }
 
   return {
-    listar(solicitacaoId) {
+    async listar(solicitacaoId, usuario) {
+      await garantirVisivel(solicitacaoId, usuario);
       return cotacaoRepo.listar(solicitacaoId);
     },
 
     async criar(solicitacaoId, dados, usuario, versaoCotacoes) {
+      await garantirVisivel(solicitacaoId, usuario);
+      await garantirVisivel(solicitacaoId, usuario);
+      await garantirVisivel(solicitacaoId, usuario);
+      await garantirVisivel(solicitacaoId, usuario);
       apenasCompras(usuario, 'Apenas COMPRAS pode registrar cotações');
       await verificarEtapaCotacao(solicitacaoId);
       return comConflito(() => cotacaoRepo.criar({ ...dados, solicitacaoId, criadoPorId: usuario.id, versaoEsperada: versaoCotacoes }));
     },
 
     async atualizar(solicitacaoId, cotacaoId, dados, usuario, versaoCotacoes) {
+      await garantirVisivel(solicitacaoId, usuario);
+      await garantirVisivel(solicitacaoId, usuario);
+      await garantirVisivel(solicitacaoId, usuario);
+      await garantirVisivel(solicitacaoId, usuario);
       apenasCompras(usuario, 'Apenas COMPRAS pode editar cotações');
       await verificarEtapaCotacao(solicitacaoId);
       await buscarCotacaoOuErro(solicitacaoId, cotacaoId);
@@ -68,6 +86,10 @@ export function criarCotacaoService(cotacaoRepo: CotacaoRepository, solicitacaoR
     },
 
     async remover(solicitacaoId, cotacaoId, usuario, versaoCotacoes) {
+      await garantirVisivel(solicitacaoId, usuario);
+      await garantirVisivel(solicitacaoId, usuario);
+      await garantirVisivel(solicitacaoId, usuario);
+      await garantirVisivel(solicitacaoId, usuario);
       apenasCompras(usuario, 'Apenas COMPRAS pode remover cotações');
       await verificarEtapaCotacao(solicitacaoId);
       await buscarCotacaoOuErro(solicitacaoId, cotacaoId);
@@ -76,6 +98,10 @@ export function criarCotacaoService(cotacaoRepo: CotacaoRepository, solicitacaoR
     },
 
     async selecionar(solicitacaoId, cotacaoId, usuario, versaoCotacoes) {
+      await garantirVisivel(solicitacaoId, usuario);
+      await garantirVisivel(solicitacaoId, usuario);
+      await garantirVisivel(solicitacaoId, usuario);
+      await garantirVisivel(solicitacaoId, usuario);
       apenasCompras(usuario, 'Apenas COMPRAS pode selecionar a cotação vencedora');
       await verificarEtapaCotacao(solicitacaoId);
       await buscarCotacaoOuErro(solicitacaoId, cotacaoId);

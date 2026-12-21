@@ -1,7 +1,7 @@
 import type { Etapa, Perfil } from '../generated/prisma/enums.js';
 import { AppError } from '../errors/app-error.js';
 import { logger } from '../lib/logger.js';
-import { calcularEscoposDaConsulta, calcularWhereVisibilidade, escoposParaWhere } from '../helpers/visibilidade.js';
+import { calcularEscoposDaConsulta, calcularWhereVisibilidade, criarGuardaVisibilidade, escoposParaWhere } from '../helpers/visibilidade.js';
 import type { CriarSolicitacaoInput, FiltrosListagem, ItemPersistencia, PaginaListagem, SolicitacaoRepository } from '../repositories/solicitacao.repository.js';
 import type { UsuarioRepository } from '../repositories/usuario.repository.js';
 import { type AcaoTransicao, type EntradaTransicao, calcularAcoesPermitidas, resolverTransicao } from './maquina-estados.js';
@@ -62,6 +62,8 @@ export function criarSolicitacaoService(
   notificacaoService?: NotificacaoService,
   appUrl?: string,
 ): SolicitacaoService {
+  const garantirVisivel = criarGuardaVisibilidade(solicitacaoRepo, usuarioRepo);
+
   /** Acrescenta ao detalhe o que depende de quem está olhando: `devolvida`, `acoesPermitidas` e os destinos. */
   async function enriquecerDetalhe(sol: DetalheBruto, usuario: UsuarioReq) {
     const limiteDispensa = await solicitacaoRepo.buscarLimiteDispensa();
@@ -136,6 +138,7 @@ export function criarSolicitacaoService(
     },
 
     async transicionar(id, { acao, motivo, comentario, versaoCotacoes }, usuario) {
+      await garantirVisivel(id, usuario);
       const raw = await solicitacaoRepo.buscarParaTransicao(id);
       if (!raw) throw new AppError(404, 'Solicitação não encontrada', 'NAO_ENCONTRADO');
 
@@ -194,6 +197,7 @@ export function criarSolicitacaoService(
     },
 
     async adicionarItem(solicitacaoId, item, usuario) {
+      await garantirVisivel(solicitacaoId, usuario);
       const sol = await solicitacaoRepo.buscarParaTransicao(solicitacaoId);
       if (!sol) throw new AppError(404, 'Solicitação não encontrada', 'NAO_ENCONTRADO');
       if (sol.etapaAtual !== 'RASCUNHO') throw new AppError(409, 'Itens só podem ser alterados em RASCUNHO', 'ETAPA_INVALIDA');
@@ -202,6 +206,7 @@ export function criarSolicitacaoService(
     },
 
     async removerItem(solicitacaoId, itemId, usuario) {
+      await garantirVisivel(solicitacaoId, usuario);
       const sol = await solicitacaoRepo.buscarParaTransicao(solicitacaoId);
       if (!sol) throw new AppError(404, 'Solicitação não encontrada', 'NAO_ENCONTRADO');
       if (sol.etapaAtual !== 'RASCUNHO') throw new AppError(409, 'Itens só podem ser alterados em RASCUNHO', 'ETAPA_INVALIDA');

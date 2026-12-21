@@ -247,6 +247,7 @@ describe('fire-and-forget — .catch() no call site', () => {
       criar: vi.fn(),
       atualizarRascunho: vi.fn(),
       buscarComDetalhes: vi.fn(),
+      existeVisivel: vi.fn().mockResolvedValue(true),
       listar: vi.fn().mockResolvedValue({ data: [], meta: { page: 1, pageSize: 20, total: 0, totalPages: 1 } }),
       listarParaExport: vi.fn().mockResolvedValue([]),
       buscarParaTransicao: vi.fn().mockResolvedValue({

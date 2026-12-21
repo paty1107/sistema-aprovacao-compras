@@ -219,6 +219,8 @@ export interface SolicitacaoResumoExport {
 export interface SolicitacaoRepository {
   criar(input: CriarSolicitacaoInput): Promise<unknown>;
   buscarComDetalhes(id: string, whereAdicional?: Prisma.SolicitacaoWhereInput): Promise<unknown | null>;
+  /** A solicitação existe E cabe no recorte de visibilidade informado? (consulta leve, só o id) */
+  existeVisivel(id: string, whereVisibilidade: Prisma.SolicitacaoWhereInput): Promise<boolean>;
   buscarParaTransicao(id: string): Promise<{
     etapaAtual: Etapa;
     solicitanteId: string;
@@ -285,6 +287,10 @@ export function criarSolicitacaoRepository(prisma: PrismaClient, relogio: Relogi
         where: { id, ...whereAdicional },
         include: INCLUDE_DETALHES,
       });
+    },
+
+    async existeVisivel(id, whereVisibilidade) {
+      return (await prisma.solicitacao.findFirst({ where: { id, ...whereVisibilidade }, select: { id: true } })) !== null;
     },
 
     buscarParaTransicao(id) {

@@ -174,10 +174,10 @@ describe('SUBMETER', () => {
     expect(res.status).toBe(401);
   });
 
-  it('gestor tenta submeter → 403', async () => {
+  it('gestor não vê rascunho alheio: tentar submeter → 404', async () => {
     const id = await criarSolicitacao(tokens.alice);
     const res = await transicionar(tokens.bob, id, { acao: 'SUBMETER' });
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 
   it('já em APROVACAO_GESTOR → 409 TRANSICAO_INVALIDA', async () => {
@@ -224,7 +224,7 @@ describe('DEVOLVER', () => {
     expect(res.body.erro.codigo).toBe('COMENTARIO_OBRIGATORIO');
   });
 
-  it('gestor que é o próprio solicitante → 403', async () => {
+  it('gestor de OUTRO departamento tenta devolver → 404 (não vê a solicitação)', async () => {
     // Bob cria a solicitação como solicitante — mas bob é GESTOR, não SOLICITANTE
     // Testamos via estado: se bob fosse o solicitanteId da sol, seria bloqueado
     // Aqui alice criou, então bob não é dono → passa na regra "não dono"
@@ -239,7 +239,7 @@ describe('DEVOLVER', () => {
     await avancarAte(id, 'APROVACAO_GESTOR');
 
     const res = await transicionar(tokenOutro, id, { acao: 'DEVOLVER', comentario: 'x' });
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
     await prisma.usuario.delete({ where: { id: outroGestor.id } });
   });
 });
@@ -326,11 +326,11 @@ describe('AVANCAR_COTACAO', () => {
     expect(res.body.erro.codigo).toBe('SEM_COTACAO_SELECIONADA');
   });
 
-  it('financeiro tenta avançar cotação → 403', async () => {
+  it('financeiro (não vê a solicitação em cotação) tenta avançar → 404', async () => {
     const id = await criarSolicitacao(tokens.alice);
     await avancarAte(id, 'COTACAO');
     const res = await transicionar(tokens.dan, id, { acao: 'AVANCAR_COTACAO' });
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 });
 
@@ -1181,13 +1181,13 @@ describe('POST /:id/itens', () => {
     expect(res.status).toBe(401);
   });
 
-  it('outro usuário tenta adicionar → 403', async () => {
+  it('outro usuário (gestor, que não vê o rascunho) tenta adicionar → 404', async () => {
     const id = await criarSolicitacao(tokens.alice);
     const res = await request(app)
       .post(`/api/solicitacoes/${id}/itens`)
       .set('Authorization', `Bearer ${tokens.bob}`)
       .send({ descricao: 'Item Bob', quantidade: 1, valorUnitarioEstimado: 10 });
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 
   it('solicitação já submetida → 409 ETAPA_INVALIDA', async () => {

@@ -56,6 +56,9 @@ export function criarAnexoService(
 
   return {
     async upload(solicitacaoId, arquivo, usuario) {
+      // Visibilidade PRIMEIRO: quem não vê a solicitação recebe 404 antes de qualquer validação do arquivo.
+      const sol = await buscarComVisibilidade(solicitacaoId, usuario);
+
       if (arquivo.size > ANEXO_TAMANHO_MAXIMO) {
         throw new AppError(422, MENSAGENS_ANEXO.tamanhoExcedido, 'TAMANHO_MAXIMO_EXCEDIDO');
       }
@@ -66,8 +69,6 @@ export function criarAnexoService(
       if (!ext) {
         throw new AppError(422, MENSAGENS_ANEXO.tipoNaoPermitido, 'TIPO_ARQUIVO_NAO_PERMITIDO');
       }
-
-      const sol = await buscarComVisibilidade(solicitacaoId, usuario);
 
       // Regras por perfil
       if (usuario.perfil === 'SOLICITANTE') {

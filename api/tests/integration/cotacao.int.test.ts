@@ -101,13 +101,13 @@ describe('POST /api/solicitacoes/:id/cotacoes', () => {
     expect(res.status).toBe(401);
   });
 
-  it('FINANCEIRO tenta registrar → 403', async () => {
+  it('FINANCEIRO (ainda não vê a solicitação em cotação) tenta registrar → 404', async () => {
     const id = await criarSolicitacaoEmCotacao();
     const res = await request(app)
       .post(`/api/solicitacoes/${id}/cotacoes`)
       .set('Authorization', `Bearer ${tokens.dan}`)
       .send({ fornecedor: 'X', valorTotal: 100, prazoEntregaDias: 1 });
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 
   it('GESTOR tenta registrar → 403', async () => {
@@ -119,7 +119,7 @@ describe('POST /api/solicitacoes/:id/cotacoes', () => {
     expect(res.status).toBe(403);
   });
 
-  it('solicitação em RASCUNHO (não COTACAO) → 409 ETAPA_INVALIDA', async () => {
+  it('solicitação em RASCUNHO: COMPRAS não a vê → 404 (nem revela a etapa)', async () => {
     const res1 = await request(app)
       .post('/api/solicitacoes')
       .set('Authorization', `Bearer ${tokens.alice}`)
@@ -130,8 +130,8 @@ describe('POST /api/solicitacoes/:id/cotacoes', () => {
       .post(`/api/solicitacoes/${id}/cotacoes`)
       .set('Authorization', `Bearer ${tokens.carol}`)
       .send({ fornecedor: 'X', valorTotal: 100, prazoEntregaDias: 1 });
-    expect(res.status).toBe(409);
-    expect(res.body.erro.codigo).toBe('ETAPA_INVALIDA');
+    expect(res.status).toBe(404);
+    expect(res.body.erro.codigo).toBe('NAO_ENCONTRADO');
   });
 
   it('validação: valor negativo → 422', async () => {
@@ -171,17 +171,17 @@ describe('PATCH /api/solicitacoes/:id/cotacoes/:cotacaoId', () => {
     expect(Number(res.body.valorTotal)).toBe(750);
   });
 
-  it('FINANCEIRO tenta editar → 403', async () => {
+  it('FINANCEIRO (não vê a solicitação) tenta editar → 404', async () => {
     const id = await criarSolicitacaoEmCotacao();
     const c = await prisma.cotacao.create({ data: { solicitacaoId: id, fornecedor: 'F', valorTotal: 500, prazoEntregaDias: 3, criadoPorId: ids.carol } });
     const res = await request(app)
       .patch(`/api/solicitacoes/${id}/cotacoes/${c.id}`)
       .set('Authorization', `Bearer ${tokens.dan}`)
       .send({ fornecedor: 'Hacker' });
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 
-  it('fora de COTACAO → 409 ETAPA_INVALIDA', async () => {
+  it('rascunho (COMPRAS não vê) → 404; o 409 de etapa vale para quem vê (ver cotacao-gestao)', async () => {
     const res1 = await request(app)
       .post('/api/solicitacoes')
       .set('Authorization', `Bearer ${tokens.alice}`)
@@ -193,8 +193,8 @@ describe('PATCH /api/solicitacoes/:id/cotacoes/:cotacaoId', () => {
       .patch(`/api/solicitacoes/${id}/cotacoes/${c.id}`)
       .set('Authorization', `Bearer ${tokens.carol}`)
       .send({ valorTotal: 200 });
-    expect(res.status).toBe(409);
-    expect(res.body.erro.codigo).toBe('ETAPA_INVALIDA');
+    expect(res.status).toBe(404);
+    expect(res.body.erro.codigo).toBe('NAO_ENCONTRADO');
   });
 
   it('validação: valor = 0 → 422', async () => {
@@ -229,13 +229,13 @@ describe('PATCH /api/solicitacoes/:id/cotacoes/:cotacaoId/selecionar', () => {
     expect(c1Atualizado?.selecionada).toBe(false);
   });
 
-  it('FINANCEIRO tenta selecionar → 403', async () => {
+  it('FINANCEIRO (não vê a solicitação) tenta selecionar → 404', async () => {
     const id = await criarSolicitacaoEmCotacao();
     const c = await prisma.cotacao.create({ data: { solicitacaoId: id, fornecedor: 'F', valorTotal: 500, prazoEntregaDias: 3, criadoPorId: ids.carol } });
     const res = await request(app)
       .patch(`/api/solicitacoes/${id}/cotacoes/${c.id}/selecionar`)
       .set('Authorization', `Bearer ${tokens.dan}`);
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 
   it('cotação de outra solicitação → 404', async () => {

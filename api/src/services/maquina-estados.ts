@@ -1,4 +1,5 @@
 import type { Etapa, Perfil } from '../generated/prisma/enums.js';
+import { MENSAGENS_PRECONDICAO } from '@flowdesk/contrato';
 import { AppError } from '../errors/app-error.js';
 
 export type AcaoTransicao =
@@ -40,11 +41,12 @@ export interface SaidaTransicao {
  * para o front mostrar o botão desabilitado com a explicação, em vez de escondê-lo.
  */
 export class PreCondicaoNaoAtendida extends AppError {
-  constructor(
-    mensagem: string,
-    codigo: string,
-    public readonly motivo: string,
-  ) {
+  /** Mesmo texto da mensagem do 422: a tela e a resposta de erro nunca divergem. */
+  get motivo(): string {
+    return this.message;
+  }
+
+  constructor(mensagem: string, codigo: string) {
     super(422, mensagem, codigo);
     this.name = 'PreCondicaoNaoAtendida';
   }
@@ -72,7 +74,7 @@ export function resolverTransicao(entrada: EntradaTransicao): SaidaTransicao {
       if (etapaAtual !== 'RASCUNHO') throw invalida('APROVACAO_GESTOR');
       if (usuario.perfil !== 'SOLICITANTE' || usuario.id !== solicitacao.solicitanteId) throw proibido();
       if (solicitacao.totalItens === 0)
-        throw new PreCondicaoNaoAtendida('A solicitação deve ter ao menos um item', 'SEM_ITENS', 'Adicione ao menos um item para enviar.');
+        throw new PreCondicaoNaoAtendida(MENSAGENS_PRECONDICAO.semItens, 'SEM_ITENS');
       return { novaEtapa: 'APROVACAO_GESTOR' };
     }
 
@@ -112,7 +114,7 @@ export function resolverTransicao(entrada: EntradaTransicao): SaidaTransicao {
       if (etapaAtual !== 'COTACAO') throw invalida('APROVACAO_FINANCEIRA');
       if (usuario.perfil !== 'COMPRAS') throw proibido();
       if (solicitacao.cotacaoSelecionadaValor === null)
-        throw new PreCondicaoNaoAtendida('Nenhuma cotação selecionada', 'SEM_COTACAO_SELECIONADA', 'Selecione uma cotação para continuar.');
+        throw new PreCondicaoNaoAtendida(MENSAGENS_PRECONDICAO.semCotacaoSelecionada, 'SEM_COTACAO_SELECIONADA');
       const novaEtapa: Etapa =
         solicitacao.cotacaoSelecionadaValor <= limiteDispensa ? 'CONCLUIDA' : 'APROVACAO_FINANCEIRA';
       return { novaEtapa };

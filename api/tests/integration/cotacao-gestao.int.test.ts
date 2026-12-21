@@ -1,6 +1,6 @@
 import bcrypt from 'bcryptjs';
 import { PrismaPg } from '@prisma/adapter-pg';
-import { MENSAGENS_COTACAO } from '@flowdesk/contrato';
+import { MENSAGENS_COTACAO, MENSAGENS_PRECONDICAO } from '@flowdesk/contrato';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { criarApp } from '../../src/app.js';
@@ -71,7 +71,8 @@ describe('CRUD de cotação por perfil e etapa', () => {
     expect(await versao(id)).toBe(antes + 1);
   });
 
-  it.each(['alice', 'bob', 'dan', 'admin'] as const)('%s não cria, edita, remove nem seleciona (403) e nada muda', async (quem) => {
+  // alice (dona), bob (gestor do dept) e admin VEEM a solicitação: 403. dan (financeiro) ainda não vê: 404 (ver visibilidade-rotas).
+  it.each(['alice', 'bob', 'admin'] as const)('%s não cria, edita, remove nem seleciona (403) e nada muda', async (quem) => {
     const id = await emCotacao();
     const c = (await criar(tokens.carol, id)).body.id as string;
     const v = await versao(id);
@@ -184,7 +185,7 @@ describe('seleção atômica da vencedora', () => {
     await request(app).delete(`/api/solicitacoes/${id}/cotacoes/${a}`).set(auth(tokens.carol));
     const d = await detalhe(tokens.carol, id);
     expect(d.acoesPermitidas).not.toContain('AVANCAR_COTACAO');
-    expect(d.acoesIndisponiveis).toEqual([{ acao: 'AVANCAR_COTACAO', motivo: 'Selecione uma cotação para continuar.' }]);
+    expect(d.acoesIndisponiveis).toEqual([{ acao: 'AVANCAR_COTACAO', motivo: MENSAGENS_PRECONDICAO.semCotacaoSelecionada }]);
   });
 });
 
@@ -281,11 +282,14 @@ describe('detalhe e lista', () => {
   it('rascunho sem itens: o dono vê "Adicione ao menos um item para enviar."', async () => {
     const c = await request(app).post('/api/solicitacoes').set(auth(tokens.alice)).send({ titulo: 'Sem itens ainda', justificativa: 'Vou incluir os itens depois', itens: [] });
     const d = await detalhe(tokens.alice, c.body.id as string);
-    expect(d.acoesIndisponiveis).toEqual([{ acao: 'SUBMETER', motivo: 'Adicione ao menos um item para enviar.' }]);
+    expect(d.acoesIndisponiveis).toEqual([{ acao: 'SUBMETER', motivo: MENSAGENS_PRECONDICAO.semItens }]);
     expect(d.acoesPermitidas).toEqual(['EDITAR', 'CANCELAR']);
-    // e a transição continua recusando com 422 se alguém forçar
+    // e a transição continua recusando com 422 se alguém forçar, com o MESMO texto do motivo (vem do pacote contrato)
     const forcar = await request(app).patch(`/api/solicitacoes/${c.body.id}/transicao`).set(auth(tokens.alice)).send({ acao: 'SUBMETER' });
     expect(forcar.status).toBe(422);
+    expect(forcar.body.erro.codigo).toBe('SEM_ITENS');
+    expect(forcar.body.erro.mensagem).toBe(MENSAGENS_PRECONDICAO.semItens);
+    expect(forcar.body.erro.mensagem).toBe(d.acoesIndisponiveis[0].motivo);
   });
 
   it('listagem em COTACAO ordenada por prazo (mais urgente primeiro), com a contagem de cotações', async () => {
@@ -303,5 +307,27 @@ describe('detalhe e lista', () => {
     expect(nossas.map((s) => s.id)).toEqual([b, c, a]);
     expect(nossas[0]!._count.cotacoes).toBe(2);
     expect(nossas[1]!._count.cotacoes).toBe(0);
+  });
+});
+
+describe('visibilidade das cotações (GET /solicitacoes/:id/cotacoes)', () => {
+  it('quem não vê a solicitação recebe 404; quem vê, a lista', async () => {
+    const id = await emCotacao();
+    await criar(tokens.carol, id);
+    const eve = await prisma.usuario.create({ data: { nome: 'Eve', email: `eve-gc-${Date.now()}@test.local`, senhaHash: await bcrypt.hash(SENHA, 4), perfil: 'SOLICITANTE', departamentoId: ids.dept } });
+    try {
+      const tokenEve = await login(eve.email);
+      const alheia = await request(app).get(`/api/solicitacoes/${id}/cotacoes`).set(auth(tokenEve));
+      expect(alheia.status).toBe(404);
+      expect(JSON.stringify(alheia.body)).not.toContain('Fornecedor A'); // nada do conteúdo vaza
+      expect((await request(app).get(`/api/solicitacoes/${id}/cotacoes`).set(auth(tokens.dan))).status).toBe(404); // financeiro ainda não vê
+      for (const quem of ['alice', 'bob', 'carol', 'admin'] as const) {
+        const ok = await request(app).get(`/api/solicitacoes/${id}/cotacoes`).set(auth(tokens[quem]));
+        expect(ok.status, quem).toBe(200);
+        expect(ok.body).toHaveLength(1);
+      }
+    } finally {
+      await prisma.usuario.delete({ where: { id: eve.id } });
+    }
   });
 });

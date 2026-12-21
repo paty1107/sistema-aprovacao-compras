@@ -9,7 +9,7 @@ export function criarCotacaoController(service: CotacaoService) {
   return {
     async listar(req: Request, res: Response, next: NextFunction): Promise<void> {
       try {
-        res.json(await service.listar(req.params['id'] as string));
+        res.json(await service.listar(req.params['id'] as string, req.usuario!));
       } catch (err) {
         next(err);
       }

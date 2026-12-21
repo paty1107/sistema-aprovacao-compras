@@ -136,7 +136,7 @@ export async function executarSeed({
   const usuarioRepo = criarUsuarioRepository(prisma);
   const solicitacaoRepo = criarSolicitacaoRepository(prisma, relogio.agora);
   const solicitacaoService = criarSolicitacaoService(solicitacaoRepo, usuarioRepo);
-  const cotacaoService = criarCotacaoService(criarCotacaoRepository(prisma, relogio.agora), solicitacaoRepo);
+  const cotacaoService = criarCotacaoService(criarCotacaoRepository(prisma, relogio.agora), solicitacaoRepo, usuarioRepo);
 
   const departamentoDe = new Map(PESSOAS.map((p) => [p.chave, p.departamento]));
   const resultado: ResultadoSeed = { agora, solicitacoes: [] };

@@ -111,3 +111,12 @@ export type ItemEntrada = z.input<typeof itemSchema>;
 export type ItemValidado = z.output<typeof itemSchema>;
 export type RascunhoValidado = z.output<typeof rascunhoSchema>;
 export type EdicaoValidada = z.output<typeof edicaoSchema>;
+
+/**
+ * Textos das PRÉ-CONDIÇÕES de ações da solicitação. Um texto só serve às duas pontas: é a mensagem do 422 quando a
+ * ação é forçada e o `motivo` de `acoesIndisponiveis` que a tela mostra sob o botão desabilitado.
+ */
+export const MENSAGENS_PRECONDICAO = {
+  semItens: 'Adicione ao menos um item para enviar.',
+  semCotacaoSelecionada: 'Selecione uma cotação para continuar.',
+} as const;
