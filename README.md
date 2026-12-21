@@ -129,15 +129,25 @@ docker compose -f docker-compose.prod.yml up --build
 ```
 
 Ordem de subida: `postgres` (saudável) → `migrar` (`prisma migrate deploy`, termina) → `api` (saudável) → `web`.
-Dados de demonstração (opcional; apaga solicitações existentes, não use com dados reais):
+Primeira inicialização do banco de produção (o banco novo vem vazio): defina `ADMIN_EMAIL`, `ADMIN_NOME` e
+`ADMIN_SENHA` (mínimo de 12 caracteres) no `.env` e rode:
+
+```bash
+docker compose -f docker-compose.prod.yml --profile setup run --rm setup-producao   # fora do Docker: npm run setup:producao -w api
+```
+
+Ele cria a configuração padrão (limite de dispensa de R$ 5.000 e o SLA de cada etapa) e o primeiro administrador.
+É idempotente: pode rodar de novo sem duplicar nem alterar nada (a senha de um usuário que já existe não é
+redefinida), e a senha nunca é escrita em log. Faltando variável ou com senha curta, ele para com uma mensagem clara.
+
+Dados de demonstração (opcional, separado do setup; apaga solicitações existentes, não use com dados reais):
 
 ```bash
 docker compose -f docker-compose.prod.yml --profile demo run --rm seed-demo   # senha dos usuários: Seed@123
 ```
 
 Parar: `docker compose -f docker-compose.prod.yml down` (acrescente `-v` para apagar também o banco e os anexos).
-Todas as variáveis estão documentadas em `.env.producao.example`; nenhuma é gravada nas imagens. O banco novo vem
-vazio: sem o seed não há usuários nem configuração inicial. O cookie de sessão é `Secure`: fora de `localhost`,
+Todas as variáveis estão documentadas em `.env.producao.example`; nenhuma é gravada nas imagens. O cookie de sessão é `Secure`: fora de `localhost`,
 sirva o front por HTTPS (proxy reverso) e ajuste `WEB_URL`.
 
 ## Decisões técnicas

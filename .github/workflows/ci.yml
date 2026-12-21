@@ -124,11 +124,21 @@ jobs:
           curl -fsS http://localhost:8081/api/health
           echo
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/login)" = 200
-          # Banco + API + front juntos: carrega a demonstração e entra pelo próprio front (login -> lista).
-          $COMPOSE --profile demo run --rm seed-demo > /dev/null
+          # Sem as variáveis do administrador, o setup deve falhar com mensagem clara (e nada ser criado).
+          if $COMPOSE --profile setup run --rm setup-producao > setup-sem-env.txt 2>&1; then echo "setup sem variáveis deveria falhar"; exit 1; fi
+          grep -q "ADMIN_EMAIL, ADMIN_NOME, ADMIN_SENHA" setup-sem-env.txt
+          # Setup de verdade, duas vezes: a segunda não altera nada.
+          SENHA_ADMIN="$(openssl rand -hex 12)"
+          printf 'ADMIN_EMAIL=admin@ci.test\nADMIN_NOME=Admin CI\nADMIN_SENHA=%s\n' "$SENHA_ADMIN" >> .env
+          $COMPOSE --profile setup run --rm setup-producao | tee setup1.txt
+          $COMPOSE --profile setup run --rm setup-producao | tee setup2.txt
+          grep -q "Administrador criado" setup1.txt
+          grep -q "nada alterado" setup2.txt
+          ! grep -q "$SENHA_ADMIN" setup1.txt setup2.txt
+          # Banco + API + front juntos: entra pelo próprio front com o administrador criado (login -> lista).
           curl -fsS -c cookies.txt -o /dev/null -X POST http://localhost:8080/api/auth/login \
             -H 'Origin: http://localhost:8080' -H 'Content-Type: application/json' \
-            -d '{"email":"admin@flowdesk.local","senha":"Seed@123"}'
+            -d "{\"email\":\"admin@ci.test\",\"senha\":\"$SENHA_ADMIN\"}"
           test "$(curl -s -b cookies.txt -o /dev/null -w '%{http_code}' http://localhost:8080/solicitacoes)" = 200
       - name: Conferir usuário não-root
         run: |
