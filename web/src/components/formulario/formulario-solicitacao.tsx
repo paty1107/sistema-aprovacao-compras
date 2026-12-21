@@ -18,8 +18,8 @@ import {
 } from '@/lib/api/navegador';
 import type { AnexoDetalhe, SolicitacaoDetalhe } from '@/lib/api/tipos';
 import {
-  ANEXO_QUANTIDADE_MAXIMA, type CampoItem, type DadosForm, type ErrosForm, SEM_ERROS, assinatura, dadosIniciais, errosDeDetalhes,
-  itemVazio, idCampoItem, paraPayload, primeiroCampoInvalido, problemaDoArquivo, temErros, validar,
+  ANEXO_QUANTIDADE_MAXIMA, MENSAGENS_ANEXO, type CampoItem, type DadosForm, type ErrosForm, SEM_ERROS, assinatura, dadosIniciais, errosDeDetalhes,
+  itemVazio, idCampoItem, dadosParaSalvar, paraPayload, primeiroCampoInvalido, problemaDoAnexo, temErros, validar,
 } from '@/lib/formulario';
 import { LIMITES } from '@flowdesk/contrato';
 
@@ -120,9 +120,9 @@ export function FormularioSolicitacao({ inicial }: Props) {
     const novos: ArquivoRejeitado[] = [];
     let ocupadas = anexos.length + fila.length + enviando.length;
     for (const a of arquivos) {
-      const problema = problemaDoArquivo(a);
+      const problema = problemaDoAnexo(a);
       if (problema) novos.push({ nome: a.name, motivo: problema });
-      else if (ocupadas >= ANEXO_QUANTIDADE_MAXIMA) novos.push({ nome: a.name, motivo: `Limite de ${ANEXO_QUANTIDADE_MAXIMA} anexos por solicitação.` });
+      else if (ocupadas >= ANEXO_QUANTIDADE_MAXIMA) novos.push({ nome: a.name, motivo: MENSAGENS_ANEXO.limiteAtingido });
       else {
         aceitos.push(a);
         ocupadas += 1;
@@ -150,7 +150,7 @@ export function FormularioSolicitacao({ inicial }: Props) {
   function tratarFalha<T>(r: Extract<ResultadoChamada<T>, { ok: false }>, aposSalvar = false) {
     if (r.status === 401) return irParaLogin();
     if (r.status === 422 && r.detalhes?.length && !aposSalvar) {
-      const e = errosDeDetalhes(r.detalhes, dados);
+      const e = errosDeDetalhes(r.detalhes, dadosParaSalvar(dados));
       setErros(e);
       foco.current = primeiroCampoInvalido(e, dados);
       return erroToast('Revise os campos destacados.');
@@ -184,7 +184,9 @@ export function FormularioSolicitacao({ inicial }: Props) {
 
       const id = r.dados.id;
       setSol({ id, atualizadoEm: r.dados.atualizadoEm });
-      setSalvo(assinatura(dados));
+      const salvos = dadosParaSalvar(dados);
+      setDados(salvos); // as linhas em branco não foram salvas: somem da tela também
+      setSalvo(assinatura(salvos));
 
       // Arquivos escolhidos antes de existir a solicitação: sobem agora, um a um.
       if (fila.length > 0) {

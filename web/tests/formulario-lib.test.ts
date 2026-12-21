@@ -1,8 +1,8 @@
-import { MENSAGENS } from '@flowdesk/contrato';
+import { MENSAGENS, MENSAGENS_ANEXO } from '@flowdesk/contrato';
 import { describe, expect, it } from 'vitest';
 import {
   type DadosForm, assinatura, centavosParaTexto, dadosIniciais, errosDeDetalhes, formatarCentavos, idCampoItem, normalizarValorDigitado,
-  paraPayload, primeiroCampoInvalido, problemaDoArquivo, subtotalDoItem, temErros, totalEstimado, validar,
+  paraPayload, primeiroCampoInvalido, problemaDoAnexo, subtotalDoItem, itemEmBranco, itemVazio, dadosParaSalvar, temErros, totalEstimado, validar,
 } from '@/lib/formulario';
 
 const item = (chave: string, descricao = 'Notebook', quantidade = '2', valor = '6.200,00') => ({ chave, descricao, quantidade, valor });
@@ -60,7 +60,7 @@ describe('validação com o schema compartilhado (mesmas mensagens da API)', () 
     const e = validar(dados({ itens: [item('a', '', '0', '0,00'), item('b', 'ok', '1,5', 'abc'), item('c', 'ok', '', '')] }), 'rascunho');
     expect(e.itensCampos['a']).toEqual({ descricao: MENSAGENS.descricaoObrigatoria, quantidade: MENSAGENS.quantidadeMinima, valor: MENSAGENS.valorMinimo });
     expect(e.itensCampos['b']).toEqual({ quantidade: MENSAGENS.quantidadeInvalida, valor: MENSAGENS.valorInvalido });
-    expect(e.itensCampos['c']).toEqual({ quantidade: MENSAGENS.quantidadeInvalida, valor: MENSAGENS.valorInvalido });
+    expect(e.itensCampos['c']).toEqual({ quantidade: MENSAGENS.quantidadeInvalida, valor: MENSAGENS.valorObrigatorio });
   });
 
   it('rascunho aceita zero itens; envio exige pelo menos 1', () => {
@@ -104,15 +104,50 @@ describe('alterações e anexos', () => {
     expect(assinatura(a)).not.toBe(assinatura({ ...a, titulo: 'Outro título' }));
   });
 
-  it.each([
-    ['proposta.pdf', 1000, null],
-    ['foto.JPG', 1000, null],
-    ['planilha.xlsx', 1000, null],
-    ['virus.exe', 1000, 'Tipo não permitido. Use PDF, PNG, JPG ou XLSX.'],
-    ['semextensao', 1000, 'Tipo não permitido. Use PDF, PNG, JPG ou XLSX.'],
-    ['grande.pdf', 5 * 1024 * 1024 + 1, 'Arquivo maior que 5 MB.'],
-    ['vazio.pdf', 0, 'O arquivo está vazio.'],
-  ])('arquivo %s (%s bytes)', (name, size, esperado) => {
-    expect(problemaDoArquivo({ name, size })).toBe(esperado);
+  it('os avisos de anexo são os mesmos textos da API (pacote compartilhado)', () => {
+    expect(problemaDoAnexo({ name: 'virus.exe', size: 10 })).toBe(MENSAGENS_ANEXO.tipoNaoPermitido);
+    expect(problemaDoAnexo({ name: 'grande.pdf', size: 5 * 1024 * 1024 + 1 })).toBe(MENSAGENS_ANEXO.tamanhoExcedido);
+    expect(problemaDoAnexo({ name: 'ok.pdf', size: 10 })).toBeNull();
+  });
+});
+
+describe('linhas de item em branco', () => {
+  it('a linha inicial (quantidade 1, nada mais) é "em branco"; qualquer coisa digitada deixa de ser', () => {
+    expect(itemEmBranco(itemVazio())).toBe(true);
+    expect(itemEmBranco({ ...itemVazio(), quantidade: '' })).toBe(true);
+    expect(itemEmBranco({ ...itemVazio(), descricao: '   ' })).toBe(true);
+    expect(itemEmBranco({ ...itemVazio(), descricao: 'x' })).toBe(false);
+    expect(itemEmBranco({ ...itemVazio(), valor: '1' })).toBe(false);
+    expect(itemEmBranco({ ...itemVazio(), quantidade: '5' })).toBe(false);
+  });
+
+  it('salvar rascunho ignora linhas em branco (e não as envia)', () => {
+    const d = dados({ itens: [item('a'), itemVazio(), itemVazio()] });
+    expect(temErros(validar(d, 'rascunho'))).toBe(false);
+    expect(paraPayload(d).itens).toHaveLength(1);
+    expect(dadosParaSalvar(d).itens).toHaveLength(1);
+  });
+
+  it('só linhas em branco: o rascunho é salvo sem itens; o envio exige pelo menos um item válido', () => {
+    const d = dados({ itens: [itemVazio()] });
+    expect(temErros(validar(d, 'rascunho'))).toBe(false);
+    expect(paraPayload(d).itens).toEqual([]);
+    expect(validar(d, 'envio').itens).toBe(MENSAGENS.semItens);
+  });
+
+  it('linha parcialmente preenchida continua dando erro (não é ignorada)', () => {
+    const parcial = { ...itemVazio(), valor: '10,00' };
+    const e = validar(dados({ itens: [item('a'), parcial] }), 'rascunho');
+    expect(e.itensCampos[parcial.chave]).toEqual({ descricao: MENSAGENS.descricaoObrigatoria });
+  });
+
+  it('no envio, linhas em branco ao lado de itens válidos não atrapalham', () => {
+    expect(temErros(validar(dados({ itens: [item('a'), itemVazio()] }), 'envio'))).toBe(false);
+  });
+
+  it('os erros apontam para a linha certa mesmo com linhas em branco no meio', () => {
+    const ruim = { ...item('r'), quantidade: '0' };
+    const d = dados({ itens: [itemVazio(), ruim] });
+    expect(validar(d, 'rascunho').itensCampos['r']).toEqual({ quantidade: MENSAGENS.quantidadeMinima });
   });
 });

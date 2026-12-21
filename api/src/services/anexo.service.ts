@@ -2,13 +2,12 @@ import { randomUUID } from 'node:crypto';
 import { basename } from 'node:path';
 import { fileTypeFromBuffer } from 'file-type';
 import type { Readable } from 'node:stream';
+import { ANEXO_QUANTIDADE_MAXIMA, ANEXO_TAMANHO_MAXIMO, MENSAGENS_ANEXO } from '@flowdesk/contrato';
 import { AppError } from '../errors/app-error.js';
 import type { AnexoRepository } from '../repositories/anexo.repository.js';
 import type { StorageService } from './storage.service.js';
 import type { SolicitacaoService, UsuarioReq } from './solicitacao.service.js';
 
-const TAMANHO_MAXIMO = 5 * 1024 * 1024; // 5 MB
-const QUANTIDADE_MAXIMA = 10;
 
 /** MIME detectado pelo conteúdo → extensão canônica de armazenamento */
 const MIMES_PERMITIDOS = new Map<string, string>([
@@ -57,15 +56,15 @@ export function criarAnexoService(
 
   return {
     async upload(solicitacaoId, arquivo, usuario) {
-      if (arquivo.size > TAMANHO_MAXIMO) {
-        throw new AppError(422, 'Arquivo excede o tamanho máximo de 5 MB.', 'TAMANHO_MAXIMO_EXCEDIDO');
+      if (arquivo.size > ANEXO_TAMANHO_MAXIMO) {
+        throw new AppError(422, MENSAGENS_ANEXO.tamanhoExcedido, 'TAMANHO_MAXIMO_EXCEDIDO');
       }
 
       // Detecta tipo pelo conteúdo (magic bytes) — extensão e Content-Type do cliente são ignorados
       const tipo = await fileTypeFromBuffer(arquivo.buffer);
       const ext = tipo ? MIMES_PERMITIDOS.get(tipo.mime) : undefined;
       if (!ext) {
-        throw new AppError(422, 'Tipo de arquivo não permitido. Use PDF, PNG, JPG ou XLSX.', 'TIPO_ARQUIVO_NAO_PERMITIDO');
+        throw new AppError(422, MENSAGENS_ANEXO.tipoNaoPermitido, 'TIPO_ARQUIVO_NAO_PERMITIDO');
       }
 
       const sol = await buscarComVisibilidade(solicitacaoId, usuario);
@@ -81,8 +80,8 @@ export function criarAnexoService(
       }
 
       const contagem = await anexoRepo.contarPorSolicitacao(solicitacaoId);
-      if (contagem >= QUANTIDADE_MAXIMA) {
-        throw new AppError(422, `Limite de ${QUANTIDADE_MAXIMA} anexos por solicitação atingido.`, 'QUANTIDADE_MAXIMA_ANEXOS');
+      if (contagem >= ANEXO_QUANTIDADE_MAXIMA) {
+        throw new AppError(422, MENSAGENS_ANEXO.limiteAtingido, 'QUANTIDADE_MAXIMA_ANEXOS');
       }
 
       const nomeOriginal = sanitizarNome(arquivo.originalname);

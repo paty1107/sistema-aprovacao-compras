@@ -28,8 +28,9 @@ export const MENSAGENS = {
   quantidadeInvalida: 'A quantidade deve ser um número inteiro.',
   quantidadeMinima: 'A quantidade deve ser pelo menos 1.',
   quantidadeMaxima: `A quantidade deve ser no máximo ${LIMITES.quantidadeMax.toLocaleString('pt-BR')}.`,
-  valorInvalido: 'Informe um valor válido, com até 2 casas decimais (ex.: R$ 1.234,56).',
-  valorMinimo: 'O valor unitário deve ser maior que zero.',
+  valorObrigatorio: 'Informe o valor unitário.',
+  valorInvalido: 'Formato de valor inválido. Use até 2 casas decimais (ex.: R$ 1.234,56).',
+  valorMinimo: 'O valor deve ser maior que zero.',
   valorMaximo: 'O valor unitário é alto demais.',
   semItens: 'Informe ao menos um item.',
   itensDemais: `Informe no máximo ${LIMITES.itensMax} itens.`,
@@ -53,8 +54,12 @@ export const justificativaSchema = texto(
  * canônica com 2 casas ("1234.50"), sem passar por float no caminho.
  */
 export const valorUnitarioSchema = z
-  .union([z.string(), z.number()], { error: MENSAGENS.valorInvalido })
+  .union([z.string(), z.number()], { error: (i) => (i.input === undefined || i.input === null ? MENSAGENS.valorObrigatorio : MENSAGENS.valorInvalido) })
   .transform((v, ctx) => {
+    if (typeof v === 'string' && v.trim() === '') {
+      ctx.addIssue({ code: 'custom', message: MENSAGENS.valorObrigatorio });
+      return z.NEVER;
+    }
     const centavos = decimalParaCentavos(v);
     if (centavos === null) {
       ctx.addIssue({ code: 'custom', message: MENSAGENS.valorInvalido });

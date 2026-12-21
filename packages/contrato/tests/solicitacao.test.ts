@@ -54,13 +54,15 @@ describe('schemas compartilhados de solicitação', () => {
   it('valor unitário: > 0, até 2 casas, sem float com ruído', () => {
     const v = (valorUnitarioEstimado: unknown) => mensagens(itemSchema.safeParse({ ...item, valorUnitarioEstimado }))['valorUnitarioEstimado'];
     expect(v('0')).toBe(MENSAGENS.valorMinimo);
+    expect(v('')).toBe(MENSAGENS.valorObrigatorio);
+    expect(v('   ')).toBe(MENSAGENS.valorObrigatorio);
     expect(v('0.00')).toBe(MENSAGENS.valorMinimo);
     expect(v('-5')).toBe(MENSAGENS.valorInvalido);
     expect(v('10.999')).toBe(MENSAGENS.valorInvalido);
     expect(v('abc')).toBe(MENSAGENS.valorInvalido);
     expect(v(0.1 + 0.2)).toBe(MENSAGENS.valorInvalido);
     expect(v('99999999999.00')).toBe(MENSAGENS.valorInvalido);
-    expect(v(undefined)).toBe(MENSAGENS.valorInvalido);
+    expect(v(undefined)).toBe(MENSAGENS.valorObrigatorio);
     expect(itemSchema.parse({ ...item, valorUnitarioEstimado: '9999999999.99' }).valorUnitarioEstimado).toBe('9999999999.99');
   });
 
@@ -96,5 +98,18 @@ describe('sem mensagens duplicadas', () => {
   it('descrição vazia gera um único erro', () => {
     const r = itemSchema.safeParse({ descricao: '', quantidade: 1, valorUnitarioEstimado: '1' });
     expect(r.error?.issues.filter((i) => i.path[0] === 'descricao')).toHaveLength(1);
+  });
+});
+
+describe('mensagens distintas para o valor unitário', () => {
+  const v = (valorUnitarioEstimado: unknown) =>
+    itemSchema.safeParse({ descricao: 'x', quantidade: 1, valorUnitarioEstimado }).error?.issues.map((i) => i.message);
+
+  it('zero, vazio e formato inválido dizem coisas diferentes', () => {
+    expect(v('0.00')).toEqual(['O valor deve ser maior que zero.']);
+    expect(v('')).toEqual(['Informe o valor unitário.']);
+    expect(v('10.999')).toEqual([MENSAGENS.valorInvalido]);
+    expect(v('abc')).toEqual([MENSAGENS.valorInvalido]);
+    expect(new Set([MENSAGENS.valorMinimo, MENSAGENS.valorObrigatorio, MENSAGENS.valorInvalido]).size).toBe(3);
   });
 });
