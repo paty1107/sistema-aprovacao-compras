@@ -1,10 +1,18 @@
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { type Page } from '@playwright/test';
 import { tituloUnico } from '../support/dados';
 import { comoPessoa, expect, test } from '../support/fixtures';
 
-const PDF = join(import.meta.dirname, '../../exemplos/exemplo-solicitacao-3.pdf');
+// PDF mínimo e válido gerado aqui mesmo: o teste não depende de nenhum arquivo fora do Git (a pasta exemplos/ não é versionada).
+const PDF = {
+  name: 'exemplo-solicitacao-3.pdf',
+  mimeType: 'application/pdf',
+  buffer: Buffer.from(
+    '%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n' +
+      '3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\n' +
+      'trailer<</Root 1 0 R/Size 4>>\n%%EOF\n',
+  ),
+};
 
 async function preencherItem(page: Page, posicao: number, descricao: string, quantidade: string, valor: string) {
   const item = page.getByRole('list', { name: 'Itens da solicitação' }).getByRole('listitem').nth(posicao);
