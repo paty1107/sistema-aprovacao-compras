@@ -66,7 +66,7 @@ export async function PainelConteudo({ periodo, carregar = carregarDaApi }: Prop
         <h2 id="titulo-graficos" className="sr-only">
           Gráficos
         </h2>
-        <div className="grid gap-5 lg:grid-cols-2">
+        <div className="grid items-start gap-5 lg:grid-cols-2">
           <GraficoBarras
             titulo="Solicitações por etapa" descricao="Quantas solicitações criadas no período estão em cada etapa do fluxo."
             dados={g.porEtapa} formato="inteiro" rotuloCategoria="Etapa" rotuloValor="Solicitações" orientacao="horizontal" cor="principal"

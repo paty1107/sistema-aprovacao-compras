@@ -42,6 +42,19 @@ interface Props {
 
 const formatar = (formato: 'inteiro' | 'moeda', v: number) => (formato === 'moeda' ? formatarReais(v) : formatarInteiro(v));
 
+/**
+ * Rótulo escrito na barra: o espaço do "R$ 21.800,00" vira espaço SEM QUEBRA, senão o SVG quebra o texto em duas
+ * linhas quando a barra é estreita ou longa. Só aqui; a tabela e o leitor de tela usam o texto normal.
+ */
+export const rotuloNaBarra = (formato: 'inteiro' | 'moeda', v: number) => formatar(formato, v).replace(/ /g, '\u00a0');
+
+const LARGURA_CARACTERE = 7.5; // px, fonte de 12 px em negrito
+/** Margem direita (barras horizontais): cabe o MAIOR rótulo, para o valor nunca ser cortado. */
+export const margemDireita = (formato: 'inteiro' | 'moeda', valores: number[]) =>
+  Math.ceil(Math.max(0, ...valores.map((v) => rotuloNaBarra(formato, v).length)) * LARGURA_CARACTERE) + 16;
+/** Espessura máxima: com poucas categorias as barras não viram blocos enormes. */
+export const ESPESSURA_MAXIMA_BARRA = 28;
+
 export function GraficoBarras({ titulo, descricao, dados, formato, rotuloValor, rotuloCategoria, orientacao, cor, vazio }: Props) {
   const router = useRouter();
   const id = useId();
@@ -119,7 +132,7 @@ export function GraficoBarras({ titulo, descricao, dados, formato, rotuloValor, 
               <BarChart
                 data={dadosGrafico}
                 layout={horizontal ? 'vertical' : 'horizontal'}
-                margin={horizontal ? { top: 4, right: 72, bottom: 4, left: 4 } : { top: 20, right: 8, bottom: 4, left: 8 }}
+                margin={horizontal ? { top: 4, right: margemDireita(formato, dados.map((d) => d.valor)), bottom: 4, left: 4 } : { top: 32, right: 12, bottom: 4, left: 12 }}
                 accessibilityLayer={false}
               >
                 <CartesianGrid strokeDasharray="3 3" horizontal={!horizontal} vertical={horizontal} stroke="#cbd5e1" />
@@ -138,6 +151,7 @@ export function GraficoBarras({ titulo, descricao, dados, formato, rotuloValor, 
                   dataKey="valor"
                   fill={CORES_GRAFICO[cor]}
                   radius={3}
+                  maxBarSize={ESPESSURA_MAXIMA_BARRA}
                   isAnimationActive={false}
                   cursor={comLinks ? 'pointer' : undefined}
                   onClick={(d: { href?: string; valor?: number }) => {
@@ -147,7 +161,7 @@ export function GraficoBarras({ titulo, descricao, dados, formato, rotuloValor, 
                   <LabelList
                     dataKey="valor"
                     position={horizontal ? 'right' : 'top'}
-                    formatter={(v: unknown) => formatar(formato, Number(v))}
+                    formatter={(v: unknown) => rotuloNaBarra(formato, Number(v))}
                     style={{ fontSize: 12, fontWeight: 600, fill: '#111827' }}
                   />
                 </Bar>
