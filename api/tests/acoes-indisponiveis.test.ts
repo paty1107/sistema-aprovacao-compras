@@ -68,3 +68,34 @@ describe('acoesIndisponiveis (mesma resolverTransicao, sem regra duplicada)', ()
     expect(destino(5000.01)).toBe('APROVACAO_FINANCEIRA');
   });
 });
+
+describe('comentário de auditoria ao avançar a cotação', () => {
+  const avancar = (valor: number, fornecedor: string | null) =>
+    resolverTransicao({
+      ...base({ etapaAtual: 'COTACAO', cotacaoSelecionadaValor: valor, cotacaoSelecionadaFornecedor: fornecedor }, carol),
+      acao: 'AVANCAR_COTACAO',
+    });
+
+  it('dispensa: informa a cotação vencedora e o limite', () => {
+    const s = avancar(4800, 'Fornecedor C');
+    expect(s).toMatchObject({ novaEtapa: 'CONCLUIDA', comentario: 'Concluída por dispensa: cotação de Fornecedor C, R$ 4.800,00 (limite R$ 5.000,00)' });
+  });
+
+  it('acima do limite: informa que foi ao financeiro', () => {
+    const s = avancar(12000, 'Fornecedor A');
+    expect(s).toMatchObject({ novaEtapa: 'APROVACAO_FINANCEIRA', comentario: 'Encaminhada ao financeiro: cotação de Fornecedor A, R$ 12.000,00 (acima do limite de R$ 5.000,00)' });
+  });
+
+  it('valor igual ao limite é dispensa; um centavo acima vai ao financeiro', () => {
+    expect(avancar(5000, 'X').comentario).toBe('Concluída por dispensa: cotação de X, R$ 5.000,00 (limite R$ 5.000,00)');
+    expect(avancar(5000.01, 'X').comentario).toBe('Encaminhada ao financeiro: cotação de X, R$ 5.000,01 (acima do limite de R$ 5.000,00)');
+  });
+
+  it('o espaço do "R$" é comum (não o espaço sem quebra), para PDF e e-mail', () => {
+    expect(avancar(4800, 'F').comentario).not.toContain('\u00a0');
+  });
+
+  it('sem nome de fornecedor conhecido, o texto continua válido', () => {
+    expect(avancar(100, null).comentario).toContain('cotação de fornecedor não informado, R$ 100,00');
+  });
+});

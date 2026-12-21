@@ -245,19 +245,19 @@ describe('AVANCAR_COTACAO', () => {
   it('cotação selecionada acima do limite → APROVACAO_FINANCEIRA', () => {
     expect(
       resolverTransicao(ent({ acao: 'AVANCAR_COTACAO', usuario: U.carol, solicitacao: sol({ etapaAtual: 'COTACAO', cotacaoSelecionadaValor: 10000 }) })),
-    ).toEqual({ novaEtapa: 'APROVACAO_FINANCEIRA' });
+    ).toMatchObject({ novaEtapa: 'APROVACAO_FINANCEIRA' });
   });
 
   it('cotação selecionada abaixo do limite → CONCLUIDA (dispensa)', () => {
     expect(
       resolverTransicao(ent({ acao: 'AVANCAR_COTACAO', usuario: U.carol, solicitacao: sol({ etapaAtual: 'COTACAO', cotacaoSelecionadaValor: 3000 }) })),
-    ).toEqual({ novaEtapa: 'CONCLUIDA' });
+    ).toMatchObject({ novaEtapa: 'CONCLUIDA' });
   });
 
   it('cotação selecionada exatamente igual ao limite → CONCLUIDA', () => {
     expect(
       resolverTransicao(ent({ acao: 'AVANCAR_COTACAO', usuario: U.carol, solicitacao: sol({ etapaAtual: 'COTACAO', cotacaoSelecionadaValor: 5000 }) })),
-    ).toEqual({ novaEtapa: 'CONCLUIDA' });
+    ).toMatchObject({ novaEtapa: 'CONCLUIDA' });
   });
 
   it('sem cotação selecionada → 422 SEM_COTACAO_SELECIONADA', () => {
