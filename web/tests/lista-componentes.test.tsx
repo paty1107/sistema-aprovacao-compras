@@ -43,6 +43,7 @@ function linha(parcial: Partial<SolicitacaoListagem> = {}): SolicitacaoListagem 
     valorEstimado: 1000,
     valorCotado: null,
     devolvida: false,
+    _count: { itens: 2, cotacoes: 0 },
     ...parcial,
   };
 }

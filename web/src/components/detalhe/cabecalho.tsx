@@ -36,7 +36,14 @@ export function CabecalhoDetalhe({ sol, agora, aoAtualizar }: { sol: Solicitacao
             <FileDown aria-hidden="true" />
             Baixar PDF
           </a>
-          <PainelAcoes solicitacaoId={sol.id} acoesPermitidas={sol.acoesPermitidas} destinoDasAcoes={sol.destinoDasAcoes} aoAtualizar={aoAtualizar} />
+          <PainelAcoes
+            solicitacaoId={sol.id}
+            acoesPermitidas={sol.acoesPermitidas}
+            destinoDasAcoes={sol.destinoDasAcoes}
+            acoesIndisponiveis={sol.acoesIndisponiveis}
+            avanco={{ versaoCotacoes: sol.versaoCotacoes, valorSelecionado: sol.cotacoes.find((c) => c.selecionada)?.valorTotal ?? null, limiteDispensa: sol.limiteDispensa }}
+            aoAtualizar={aoAtualizar}
+          />
         </div>
       </div>
 

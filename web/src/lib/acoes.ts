@@ -34,7 +34,11 @@ export const CONFIG_ACOES: Record<AcaoTransicao, ConfigAcao> = {
     ajudaCampo: 'O motivo fica registrado no histórico e é informado ao solicitante.', textoConfirmar: 'Reprovar',
     sucesso: 'Solicitação reprovada.',
   },
-  AVANCAR_COTACAO: { rotulo: 'Encaminhar ao financeiro', variante: 'default', modo: 'direta', sucesso: 'Solicitação encaminhada ao financeiro.' },
+  AVANCAR_COTACAO: {
+    rotulo: 'Encaminhar ao financeiro', variante: 'default', modo: 'confirmacao',
+    tituloDialogo: 'Encaminhar ao financeiro?', textoConfirmar: 'Sim, encaminhar',
+    sucesso: 'Solicitação encaminhada ao financeiro.',
+  },
   APROVAR_FINANCEIRO: { rotulo: 'Aprovar (financeiro)', variante: 'default', modo: 'direta', sucesso: 'Solicitação aprovada pelo financeiro e concluída.' },
   REPROVAR_FINANCEIRO: {
     rotulo: 'Reprovar (financeiro)', variante: 'destructive', modo: 'texto', campo: 'motivo',
@@ -53,13 +57,16 @@ export const CONFIG_ACOES: Record<AcaoTransicao, ConfigAcao> = {
 export function configDaAcao(acao: AcaoTransicao, destino?: Etapa): ConfigAcao {
   const base = CONFIG_ACOES[acao];
   if (acao === 'AVANCAR_COTACAO' && destino === 'CONCLUIDA') {
-    return { ...base, rotulo: 'Concluir', sucesso: 'Solicitação concluída (abaixo do limite de dispensa do financeiro).' };
+    return {
+      ...base, rotulo: 'Concluir (dispensa de aprovação financeira)', tituloDialogo: 'Concluir a solicitação?', textoConfirmar: 'Sim, concluir',
+      sucesso: 'Solicitação concluída (abaixo do limite de dispensa do financeiro).',
+    };
   }
   return base;
 }
 
 export function ehTransicao(acao: AcaoPermitida): acao is AcaoTransicao {
-  return acao !== 'EDITAR';
+  return acao !== 'EDITAR' && acao !== 'GERENCIAR_COTACOES';
 }
 
 /** Ordem de exibição: ações positivas primeiro, destrutivas por último. */

@@ -53,3 +53,26 @@ export function enviarAnexo(id: string, arquivo: File) {
 }
 
 export const removerAnexo = (id: string, anexoId: string) => chamar<undefined>(`/api/solicitacoes/${id}/anexos/${anexoId}`, { method: 'DELETE' });
+
+/** Corpo de uma cotação: valor em string decimal ("1500.50"); a versão é a das cotações lida pela tela. */
+export interface CorpoCotacao {
+  fornecedor: string;
+  valorTotal: string;
+  prazoEntregaDias: number;
+  observacao?: string;
+}
+
+// As operações de cotação devolvem o DETALHE já atualizado (com a nova versão e as ações), para a tela trocar na hora.
+const rotaCotacoes = (id: string) => `/api/solicitacoes/${id}/cotacoes`;
+
+export const criarCotacao = (id: string, corpo: CorpoCotacao, versaoCotacoes: number) =>
+  chamar<SolicitacaoDetalhe>(rotaCotacoes(id), { method: 'POST', ...json({ ...corpo, versaoCotacoes }) });
+
+export const editarCotacao = (id: string, cotacaoId: string, corpo: CorpoCotacao, versaoCotacoes: number) =>
+  chamar<SolicitacaoDetalhe>(`${rotaCotacoes(id)}/${cotacaoId}`, { method: 'PATCH', ...json({ ...corpo, versaoCotacoes }) });
+
+export const removerCotacao = (id: string, cotacaoId: string, versaoCotacoes: number) =>
+  chamar<SolicitacaoDetalhe>(`${rotaCotacoes(id)}/${cotacaoId}`, { method: 'DELETE', ...json({ versaoCotacoes }) });
+
+export const selecionarCotacao = (id: string, cotacaoId: string, versaoCotacoes: number) =>
+  chamar<SolicitacaoDetalhe>(`${rotaCotacoes(id)}/${cotacaoId}/selecionar`, { method: 'POST', ...json({ versaoCotacoes }) });

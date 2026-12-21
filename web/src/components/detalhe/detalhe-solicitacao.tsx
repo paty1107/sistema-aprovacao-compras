@@ -43,7 +43,7 @@ export function DetalheSolicitacao({ inicial, agoraIso, avisoInicial }: Props) {
     if (texto) window.history.replaceState(window.history.state, '', window.location.pathname);
   }, [texto]);
   const agora = new Date(agoraIso);
-  const temAcoes = sol.acoesPermitidas.length > 0;
+  const temAcoes = sol.acoesPermitidas.some((a) => a !== 'GERENCIAR_COTACOES') || (sol.acoesIndisponiveis ?? []).length > 0;
 
   return (
     // No celular a barra de ações é fixa no rodapé: o espaço extra evita que ela cubra o fim do conteúdo.
@@ -55,7 +55,7 @@ export function DetalheSolicitacao({ inicial, agoraIso, avisoInicial }: Props) {
         <div className="space-y-5 lg:col-span-2">
           <DadosGerais sol={sol} />
           <Itens sol={sol} />
-          <Cotacoes sol={sol} />
+          <Cotacoes sol={sol} aoAtualizar={setSol} />
           <Anexos sol={sol} />
         </div>
         <div>

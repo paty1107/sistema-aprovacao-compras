@@ -12,6 +12,8 @@ const corpoSchema = z.object({
   ]),
   motivo: z.string().trim().max(1000).optional(),
   comentario: z.string().trim().max(1000).optional(),
+  /** Versão das cotações vista na confirmação do avanço (se mudou, a API responde 409). */
+  versaoCotacoes: z.number().int().min(0).optional(),
 });
 
 /**
