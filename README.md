@@ -102,6 +102,12 @@ npm run e2e        # compila o front (next build) e roda a suíte
 npm run e2e:ui     # o mesmo, no modo visual do Playwright
 ```
 
+No Codespaces o `e2e:ui` abre o modo visual na porta **9323** (já com `--ui-host=0.0.0.0`):
+abra essa porta na aba Portas do VS Code.
+
+No CI, um teste que só passa na retentativa não fica escondido: vira aviso na tela do job, entra
+no resumo e o relatório é guardado como artefato.
+
 A suíte sobe a API real (porta 3201) e o front em modo produção, `next build` + `next start`
 (porta 3200), nunca o `next dev`, contra um banco próprio, `flowdesk_e2e`, que o seed
 (`e2e/seed/seed.ts`) recria a cada execução. Cada teste cria as solicitações de que precisa

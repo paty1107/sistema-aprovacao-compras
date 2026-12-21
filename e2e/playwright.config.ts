@@ -16,7 +16,10 @@ export default defineConfig({
   workers: emCI ? 2 : undefined,
   timeout: 45_000,
   expect: { timeout: 10_000 },
-  reporter: emCI ? [['list'], ['html', { open: 'never' }]] : [['list']],
+  // Em CI: lista no log, anotações do GitHub, relatório HTML e JSON (o JSON alimenta o aviso de testes instáveis).
+  reporter: emCI
+    ? [['list'], ['github'], ['html', { open: 'never' }], ['json', { outputFile: 'resultado.json' }]]
+    : [['list']],
   globalSetup: './support/preparar-suite.ts',
   use: {
     baseURL: URL_WEB,
