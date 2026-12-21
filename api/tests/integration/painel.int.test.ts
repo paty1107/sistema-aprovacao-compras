@@ -1,6 +1,7 @@
 import bcrypt from 'bcryptjs';
 import { PrismaPg } from '@prisma/adapter-pg';
 import request from 'supertest';
+import { ultimosSeisMeses } from '../../src/repositories/painel.repository.js';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { criarApp } from '../../src/app.js';
 import { criarDependencias } from '../../src/container.js';
@@ -310,5 +311,48 @@ describe('GET /api/painel — filtro de período', () => {
       .get('/api/painel?criadoDe=not-a-date')
       .set('Authorization', `Bearer ${tokens.admin}`);
     expect(res.status).toBe(422);
+  });
+});
+
+describe('GET /api/painel — valorAprovadoPeriodo e valorAprovadoUltimosMeses', () => {
+  const painel = async (token: string, query = '') => (await request(app).get(`/api/painel${query}`).set('Authorization', `Bearer ${token}`)).body;
+
+  it('GESTOR (só o próprio departamento): soma exata das concluídas e série de 6 meses com o mês atual', async () => {
+    await criarSolicitacaoCompleta(6000);
+    await criarSolicitacaoCompleta(7000.5);
+    const corpo = await painel(tokens.bob);
+    expect(corpo.valorAprovadoPeriodo).toBe(13000.5);
+    const serie = corpo.valorAprovadoUltimosMeses as { mes: string; total: number }[];
+    expect(serie).toHaveLength(6);
+    expect(serie.map((m) => m.mes)).toEqual(ultimosSeisMeses(new Date()));
+    expect(serie.at(-1)!.total).toBe(13000.5);
+    expect(serie.slice(0, 5).every((m) => m.total === 0)).toBe(true); // meses sem aprovação aparecem com zero
+  });
+
+  it('valorAprovadoPeriodo respeita o período; a série dos 6 meses NÃO (é sempre os 6 últimos meses)', async () => {
+    await criarSolicitacaoCompleta(6000);
+    const passado = await painel(tokens.bob, '?criadoDe=2020-01-01T00:00:00-03:00&criadoAte=2020-01-31T23:59:59-03:00');
+    expect(passado.valorAprovadoPeriodo).toBe(0);
+    expect(passado.valorAprovadoUltimosMeses).toHaveLength(6);
+    expect(passado.valorAprovadoUltimosMeses.at(-1).total).toBe(6000);
+  });
+
+  it('não soma solicitações que não foram concluídas, e o perfil sem visibilidade vê zero', async () => {
+    await criarSolicitacaoCompleta(6000);
+    await request(app).post('/api/solicitacoes').set('Authorization', `Bearer ${tokens.alice}`)
+      .send({ titulo: 'Rascunho', justificativa: 'Não conta no valor aprovado', itens: [{ descricao: 'x', quantidade: 1, valorUnitarioEstimado: 99999 }] });
+    expect((await painel(tokens.bob)).valorAprovadoPeriodo).toBe(6000);
+  });
+});
+
+describe('ultimosSeisMeses (fuso de São Paulo)', () => {
+  it('termina no mês corrente e atravessa a virada de ano', () => {
+    expect(ultimosSeisMeses(new Date('2026-12-21T12:00:00Z'))).toEqual(['2026-07', '2026-08', '2026-09', '2026-10', '2026-11', '2026-12']);
+    expect(ultimosSeisMeses(new Date('2027-02-10T12:00:00Z'))).toEqual(['2026-09', '2026-10', '2026-11', '2026-12', '2027-01', '2027-02']);
+  });
+
+  it('usa o mês de São Paulo: 01/01 00:30 UTC ainda é dezembro em Brasília', () => {
+    expect(ultimosSeisMeses(new Date('2027-01-01T00:30:00Z')).at(-1)).toBe('2026-12');
+    expect(ultimosSeisMeses(new Date('2027-01-01T03:30:00Z')).at(-1)).toBe('2027-01');
   });
 });

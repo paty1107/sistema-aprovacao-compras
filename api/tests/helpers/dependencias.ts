@@ -13,7 +13,7 @@ const METRICAS_VAZIAS = {
   totalPorEtapa: [],
   atrasadasPorEtapa: [],
   tempoMedioAprovacaoHoras: null as null,
-  valorAprovadoPorMes: [],
+  valorAprovadoPorMes: [], valorAprovadoPeriodo: 0, valorAprovadoUltimosMeses: [],
   topDepartamentos: [],
 };
 
